@@ -57,15 +57,17 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const fetchUserData = async (userId: string) => {
     try {
-      // Get user role
-      const { data: roleData } = await supabase
+      // Get user roles (fetch all, prioritize highest)
+      const { data: rolesData } = await supabase
         .from("user_roles")
         .select("role")
-        .eq("user_id", userId)
-        .single();
+        .eq("user_id", userId);
 
-      if (roleData) {
-        setUserRole(roleData.role);
+      if (rolesData && rolesData.length > 0) {
+        // Prioritize: admin > manager > shop_manager > agent
+        const rolePriority: Record<string, number> = { admin: 4, manager: 3, shop_manager: 2, agent: 1 };
+        const sortedRoles = rolesData.sort((a, b) => (rolePriority[b.role] || 0) - (rolePriority[a.role] || 0));
+        setUserRole(sortedRoles[0].role);
       }
 
       // Get user shop_id
@@ -73,7 +75,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         .from("profiles")
         .select("shop_id")
         .eq("id", userId)
-        .single();
+        .maybeSingle();
 
       if (profileData) {
         setUserShopId(profileData.shop_id);

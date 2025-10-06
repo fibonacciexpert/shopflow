@@ -58,6 +58,7 @@ export type Database = {
           id: string
           item_code: string | null
           item_name: string
+          master_product_id: string | null
           product_type: Database["public"]["Enums"]["product_type"] | null
           reorder_level: number | null
           requires_serial_tracking: boolean | null
@@ -77,6 +78,7 @@ export type Database = {
           id?: string
           item_code?: string | null
           item_name: string
+          master_product_id?: string | null
           product_type?: Database["public"]["Enums"]["product_type"] | null
           reorder_level?: number | null
           requires_serial_tracking?: boolean | null
@@ -96,6 +98,7 @@ export type Database = {
           id?: string
           item_code?: string | null
           item_name?: string
+          master_product_id?: string | null
           product_type?: Database["public"]["Enums"]["product_type"] | null
           reorder_level?: number | null
           requires_serial_tracking?: boolean | null
@@ -111,6 +114,13 @@ export type Database = {
             columns: ["category_id"]
             isOneToOne: false
             referencedRelation: "product_categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inventory_master_product_id_fkey"
+            columns: ["master_product_id"]
+            isOneToOne: false
+            referencedRelation: "product_master_catalog"
             referencedColumns: ["id"]
           },
           {
@@ -154,6 +164,59 @@ export type Database = {
           updated_at?: string | null
         }
         Relationships: []
+      }
+      product_master_catalog: {
+        Row: {
+          category_id: string | null
+          created_at: string | null
+          created_by: string | null
+          description: string | null
+          id: string
+          name: string
+          product_type: Database["public"]["Enums"]["product_type"] | null
+          requires_barcode: boolean | null
+          requires_serial_tracking: boolean | null
+          status: string | null
+          suggested_price: number | null
+          updated_at: string | null
+        }
+        Insert: {
+          category_id?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          name: string
+          product_type?: Database["public"]["Enums"]["product_type"] | null
+          requires_barcode?: boolean | null
+          requires_serial_tracking?: boolean | null
+          status?: string | null
+          suggested_price?: number | null
+          updated_at?: string | null
+        }
+        Update: {
+          category_id?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          name?: string
+          product_type?: Database["public"]["Enums"]["product_type"] | null
+          requires_barcode?: boolean | null
+          requires_serial_tracking?: boolean | null
+          status?: string | null
+          suggested_price?: number | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_master_catalog_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "product_categories"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       profiles: {
         Row: {
@@ -295,10 +358,44 @@ export type Database = {
           },
         ]
       }
+      shop_managers: {
+        Row: {
+          assigned_at: string | null
+          assigned_by: string | null
+          id: string
+          manager_id: string
+          shop_id: string
+        }
+        Insert: {
+          assigned_at?: string | null
+          assigned_by?: string | null
+          id?: string
+          manager_id: string
+          shop_id: string
+        }
+        Update: {
+          assigned_at?: string | null
+          assigned_by?: string | null
+          id?: string
+          manager_id?: string
+          shop_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shop_managers_shop_id_fkey"
+            columns: ["shop_id"]
+            isOneToOne: false
+            referencedRelation: "shops"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       shops: {
         Row: {
           category: string | null
+          country_code: string | null
           created_at: string | null
+          currency_code: string | null
           id: string
           location: string
           manager_id: string | null
@@ -308,7 +405,9 @@ export type Database = {
         }
         Insert: {
           category?: string | null
+          country_code?: string | null
           created_at?: string | null
+          currency_code?: string | null
           id?: string
           location: string
           manager_id?: string | null
@@ -318,7 +417,9 @@ export type Database = {
         }
         Update: {
           category?: string | null
+          country_code?: string | null
           created_at?: string | null
+          currency_code?: string | null
           id?: string
           location?: string
           manager_id?: string | null

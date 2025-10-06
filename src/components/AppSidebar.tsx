@@ -29,12 +29,10 @@ const AppSidebar = () => {
   const menuItems = [
     { title: "Dashboard", url: "/dashboard", icon: Home, roles: ["admin", "manager", "shop_manager", "agent"] },
     { title: "Sales", url: "/sales", icon: ShoppingCart, roles: ["admin", "manager", "shop_manager", "agent"] },
-    { title: "Inventory", url: "/inventory", icon: Package, roles: ["admin", "manager", "shop_manager"] },
-    { title: "Shops", url: "/shops", icon: Store, roles: ["admin", "manager"] },
-    { title: "Users", url: "/users", icon: Users, roles: ["admin", "manager"] },
-    { title: "Transfers", url: "/transfers", icon: FileText, roles: ["admin", "manager", "shop_manager"] },
+    { title: "Products", url: "/admin/products", icon: Package, roles: ["admin"] },
+    { title: "Shops", url: "/admin/shops", icon: Store, roles: ["admin"] },
+    { title: "Users", url: "/admin/users", icon: Users, roles: ["admin"] },
     { title: "Reports", url: "/reports", icon: BarChart3, roles: ["admin", "manager", "shop_manager"] },
-    { title: "Settings", url: "/settings", icon: Settings, roles: ["admin"] },
   ];
 
   const filteredItems = menuItems.filter(item => 

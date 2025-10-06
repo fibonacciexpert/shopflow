@@ -10,8 +10,8 @@ const BottomNav = () => {
   const navItems = [
     { path: "/dashboard", icon: Home, label: "Home", roles: ["admin", "manager", "shop_manager", "agent"] },
     { path: "/sales/new", icon: ShoppingCart, label: "Sell", roles: ["agent", "shop_manager"], primary: true },
-    { path: "/sales", icon: Package, label: "Stock", roles: ["admin", "manager", "shop_manager", "agent"] },
-    { path: "/profile", icon: User, label: "Profile", roles: ["admin", "manager", "shop_manager", "agent"] },
+    { path: "/sales", icon: Package, label: "Sales", roles: ["admin", "manager", "shop_manager", "agent"] },
+    { path: "/admin/users", icon: User, label: "Users", roles: ["admin"] },
   ];
 
   const filteredItems = navItems.filter((item) => 

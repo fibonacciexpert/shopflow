@@ -1,0 +1,279 @@
+import { useState, useEffect } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
+import { Plus, Search, Edit, Shield } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+interface User {
+  id: string;
+  full_name: string;
+  phone: string;
+  shop_id: string | null;
+  status: string;
+  role?: string;
+  shop_name?: string;
+}
+
+const Users = () => {
+  const [users, setUsers] = useState<User[]>([]);
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [newUser, setNewUser] = useState({ email: "", full_name: "", phone: "", role: "agent", shop_id: "" });
+  const [shops, setShops] = useState<any[]>([]);
+  const { toast } = useToast();
+
+  useEffect(() => {
+    fetchUsers();
+    fetchShops();
+  }, []);
+
+  const fetchShops = async () => {
+    const { data } = await supabase.from("shops").select("id, name").eq("status", "active");
+    if (data) setShops(data);
+  };
+
+  const fetchUsers = async () => {
+    setLoading(true);
+    const { data: profiles } = await supabase
+      .from("profiles")
+      .select(`
+        id,
+        full_name,
+        phone,
+        shop_id,
+        status,
+        shops(name)
+      `);
+
+    if (profiles) {
+      const usersWithRoles = await Promise.all(
+        profiles.map(async (profile) => {
+          const { data: roleData } = await supabase
+            .from("user_roles")
+            .select("role")
+            .eq("user_id", profile.id)
+            .maybeSingle();
+
+          return {
+            ...profile,
+            role: roleData?.role || "agent",
+            shop_name: (profile.shops as any)?.name || "No shop",
+          };
+        })
+      );
+      setUsers(usersWithRoles);
+    }
+    setLoading(false);
+  };
+
+  const handleCreateUser = async () => {
+    if (!newUser.email || !newUser.full_name) {
+      toast({ title: "Error", description: "Email and name are required", variant: "destructive" });
+      return;
+    }
+
+    const tempPassword = Math.random().toString(36).slice(-8);
+    
+    const { data: authData, error: authError } = await supabase.auth.admin.createUser({
+      email: newUser.email,
+      password: tempPassword,
+      email_confirm: true,
+      user_metadata: {
+        full_name: newUser.full_name,
+        phone: newUser.phone,
+      },
+    });
+
+    if (authError) {
+      toast({ title: "Error", description: authError.message, variant: "destructive" });
+      return;
+    }
+
+    if (authData.user) {
+      await supabase.from("profiles").update({ shop_id: newUser.shop_id || null }).eq("id", authData.user.id);
+      await supabase.from("user_roles").update({ role: newUser.role as "admin" | "manager" | "shop_manager" | "agent" }).eq("user_id", authData.user.id);
+
+      toast({ 
+        title: "User created", 
+        description: `Password: ${tempPassword}. Please save this!`,
+        duration: 10000,
+      });
+
+      setDialogOpen(false);
+      setNewUser({ email: "", full_name: "", phone: "", role: "agent", shop_id: "" });
+      fetchUsers();
+    }
+  };
+
+  const filteredUsers = users.filter(
+    (u) =>
+      u.full_name.toLowerCase().includes(search.toLowerCase()) ||
+      u.phone?.includes(search) ||
+      u.role?.toLowerCase().includes(search.toLowerCase())
+  );
+
+  const getRoleBadgeColor = (role: string) => {
+    switch (role) {
+      case "admin": return "bg-accent text-accent-foreground";
+      case "manager": return "bg-primary text-primary-foreground";
+      case "shop_manager": return "bg-secondary text-secondary-foreground";
+      default: return "bg-muted text-muted-foreground";
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold">User Management</h1>
+          <p className="text-muted-foreground">Manage users, roles, and shop assignments</p>
+        </div>
+        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+          <DialogTrigger asChild>
+            <Button className="gap-2">
+              <Plus className="h-4 w-4" />
+              Add User
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Create New User</DialogTitle>
+              <DialogDescription>Add a new user to the system</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div>
+                <Label>Email</Label>
+                <Input
+                  type="email"
+                  value={newUser.email}
+                  onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
+                  placeholder="user@example.com"
+                />
+              </div>
+              <div>
+                <Label>Full Name</Label>
+                <Input
+                  value={newUser.full_name}
+                  onChange={(e) => setNewUser({ ...newUser, full_name: e.target.value })}
+                  placeholder="John Doe"
+                />
+              </div>
+              <div>
+                <Label>Phone</Label>
+                <Input
+                  value={newUser.phone}
+                  onChange={(e) => setNewUser({ ...newUser, phone: e.target.value })}
+                  placeholder="+254700000000"
+                />
+              </div>
+              <div>
+                <Label>Role</Label>
+                <Select value={newUser.role} onValueChange={(v) => setNewUser({ ...newUser, role: v })}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="admin">Admin</SelectItem>
+                    <SelectItem value="manager">Manager</SelectItem>
+                    <SelectItem value="shop_manager">Shop Manager</SelectItem>
+                    <SelectItem value="agent">Agent</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>Assign to Shop (Optional)</Label>
+                <Select value={newUser.shop_id} onValueChange={(v) => setNewUser({ ...newUser, shop_id: v })}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select shop" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="">No shop</SelectItem>
+                    {shops.map((shop) => (
+                      <SelectItem key={shop.id} value={shop.id}>
+                        {shop.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <Button onClick={handleCreateUser} className="w-full">
+                Create User
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>All Users</CardTitle>
+          <CardDescription>Search and manage user accounts</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="mb-4">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                placeholder="Search by name, phone, or role..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pl-10"
+              />
+            </div>
+          </div>
+
+          {loading ? (
+            <div className="text-center py-8 text-muted-foreground">Loading...</div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Phone</TableHead>
+                  <TableHead>Role</TableHead>
+                  <TableHead>Shop</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredUsers.map((user) => (
+                  <TableRow key={user.id}>
+                    <TableCell className="font-medium">{user.full_name}</TableCell>
+                    <TableCell>{user.phone || "—"}</TableCell>
+                    <TableCell>
+                      <Badge className={getRoleBadgeColor(user.role || "agent")}>
+                        {user.role || "agent"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>{user.shop_name}</TableCell>
+                    <TableCell>
+                      <Badge variant={user.status === "active" ? "default" : "secondary"}>
+                        {user.status}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button variant="ghost" size="sm">
+                        <Edit className="h-4 w-4" />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+};
+
+export default Users;
