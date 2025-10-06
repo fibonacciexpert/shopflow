@@ -34,7 +34,7 @@ const Products = () => {
   const [newProduct, setNewProduct] = useState({
     name: "",
     description: "",
-    category_id: "",
+    category_id: "none",
     product_type: "accessory" as "accessory" | "sim_card",
     requires_barcode: true,
     requires_serial_tracking: false,
@@ -82,7 +82,7 @@ const Products = () => {
       {
         name: newProduct.name,
         description: newProduct.description || null,
-        category_id: newProduct.category_id || null,
+        category_id: newProduct.category_id === "none" ? null : newProduct.category_id,
         product_type: newProduct.product_type,
         requires_barcode: newProduct.requires_barcode,
         requires_serial_tracking: newProduct.requires_serial_tracking,
@@ -98,7 +98,7 @@ const Products = () => {
       setNewProduct({
         name: "",
         description: "",
-        category_id: "",
+        category_id: "none",
         product_type: "accessory",
         requires_barcode: true,
         requires_serial_tracking: false,
@@ -161,7 +161,7 @@ const Products = () => {
                     <SelectValue placeholder="Select category" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">No category</SelectItem>
+                    <SelectItem value="none">No category</SelectItem>
                     {categories.map((cat) => (
                       <SelectItem key={cat.id} value={cat.id}>
                         {cat.name}
