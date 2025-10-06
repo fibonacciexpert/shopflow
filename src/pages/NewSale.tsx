@@ -2,7 +2,6 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
 import BarcodeScanner from "@/components/BarcodeScanner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -93,8 +92,6 @@ const NewSale = () => {
       toast({ title: "Not found", description: "Barcode not in inventory", variant: "destructive" });
     }
   };
-
-  useBarcodeScanner(handleBarcodeScanned, showScanner);
 
   const addItemToCart = (item: InventoryItem) => {
     const existing = saleItems.find((s) => s.inventoryId === item.id);
@@ -246,7 +243,7 @@ const NewSale = () => {
         )}
       </div>
       <Button onClick={() => setShowScanner(true)} size="lg" className="fixed bottom-20 md:bottom-6 right-6 h-14 w-14 rounded-full shadow-lg z-30"><ScanBarcode className="h-6 w-6" /></Button>
-      {showScanner && <BarcodeScanner onScanComplete={handleBarcodeScanned} onClose={() => setShowScanner(false)} />}
+      {showScanner && <BarcodeScanner onScan={handleBarcodeScanned} onClose={() => setShowScanner(false)} />}
     </div>
   );
 };
