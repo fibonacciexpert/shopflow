@@ -1,21 +1,22 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { Plus, Minus, Trash2 } from "lucide-react";
+import { ArrowLeft, Camera, Search, Plus, Minus, X, Check } from "lucide-react";
+import BarcodeScanner from "@/components/BarcodeScanner";
 
 interface InventoryItem {
   id: string;
   item_name: string;
-  stock_quantity: number;
   unit_price: number;
+  stock_quantity: number;
+  barcode: string | null;
 }
 
 interface SaleItem {
@@ -24,118 +25,108 @@ interface SaleItem {
   quantity: number;
   unit_price: number;
   subtotal: number;
+  barcode?: string;
 }
 
 const NewSale = () => {
-  const { user, userShopId } = useAuth();
   const navigate = useNavigate();
+  const { user, userShopId } = useAuth();
   const [loading, setLoading] = useState(false);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
   const [saleItems, setSaleItems] = useState<SaleItem[]>([]);
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [notes, setNotes] = useState("");
+  const [showScanner, setShowScanner] = useState(false);
 
   useEffect(() => {
-    if (userShopId) {
-      fetchInventory();
-    }
+    fetchInventory();
   }, [userShopId]);
 
   const fetchInventory = async () => {
-    try {
-      const { data, error } = await supabase
-        .from("inventory")
-        .select("*")
-        .eq("shop_id", userShopId)
-        .gt("stock_quantity", 0)
-        .order("item_name");
+    if (!userShopId) return;
+    setLoading(true);
+    const { data, error } = await supabase
+      .from("inventory")
+      .select("*")
+      .eq("shop_id", userShopId)
+      .gt("stock_quantity", 0)
+      .order("item_name");
 
-      if (error) throw error;
-      setInventory(data || []);
-    } catch (error) {
-      console.error("Error fetching inventory:", error);
+    if (error) {
       toast.error("Failed to load inventory");
+    } else {
+      setInventory(data || []);
+    }
+    setLoading(false);
+  };
+
+  const handleBarcodeScanned = async (barcode: string) => {
+    setShowScanner(false);
+    const item = inventory.find((i) => i.barcode === barcode);
+    if (item) {
+      addItemToCart(item, barcode);
+      toast.success(`Added ${item.item_name}`);
+    } else {
+      toast.error("Product not found");
     }
   };
 
-  const addSaleItem = () => {
-    if (inventory.length === 0) {
-      toast.error("No items available in inventory");
+  const addItemToCart = (item: InventoryItem, barcode?: string) => {
+    const existingItem = saleItems.find((si) => si.inventory_id === item.id);
+    if (existingItem) {
+      updateQuantity(item.id, existingItem.quantity + 1);
+    } else {
+      setSaleItems([...saleItems, {
+        inventory_id: item.id,
+        item_name: item.item_name,
+        quantity: 1,
+        unit_price: item.unit_price,
+        subtotal: item.unit_price,
+        barcode,
+      }]);
+    }
+  };
+
+  const updateQuantity = (inventoryId: string, newQuantity: number) => {
+    const item = inventory.find((i) => i.id === inventoryId);
+    if (!item) return;
+    if (newQuantity > item.stock_quantity) {
+      toast.error(`Only ${item.stock_quantity} items in stock`);
       return;
     }
-
-    const firstItem = inventory[0];
-    setSaleItems([
-      ...saleItems,
-      {
-        inventory_id: firstItem.id,
-        item_name: firstItem.item_name,
-        quantity: 1,
-        unit_price: Number(firstItem.unit_price),
-        subtotal: Number(firstItem.unit_price),
-      },
-    ]);
-  };
-
-  const updateSaleItem = (index: number, field: string, value: any) => {
-    const newItems = [...saleItems];
-    
-    if (field === "inventory_id") {
-      const item = inventory.find((i) => i.id === value);
-      if (item) {
-        newItems[index] = {
-          ...newItems[index],
-          inventory_id: value,
-          item_name: item.item_name,
-          unit_price: Number(item.unit_price),
-          subtotal: Number(item.unit_price) * newItems[index].quantity,
-        };
-      }
-    } else if (field === "quantity") {
-      const qty = Math.max(1, parseInt(value) || 1);
-      newItems[index] = {
-        ...newItems[index],
-        quantity: qty,
-        subtotal: newItems[index].unit_price * qty,
-      };
+    if (newQuantity < 1) {
+      removeItem(inventoryId);
+      return;
     }
-    
-    setSaleItems(newItems);
+    setSaleItems(saleItems.map((si) =>
+      si.inventory_id === inventoryId
+        ? { ...si, quantity: newQuantity, subtotal: si.unit_price * newQuantity }
+        : si
+    ));
   };
 
-  const removeSaleItem = (index: number) => {
-    setSaleItems(saleItems.filter((_, i) => i !== index));
+  const removeItem = (inventoryId: string) => {
+    setSaleItems(saleItems.filter((si) => si.inventory_id !== inventoryId));
   };
 
-  const calculateTotal = () => {
-    return saleItems.reduce((sum, item) => sum + item.subtotal, 0);
-  };
+  const calculateTotal = () => saleItems.reduce((sum, item) => sum + item.subtotal, 0);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
+  const handleSubmit = async () => {
     if (saleItems.length === 0) {
       toast.error("Please add at least one item");
       return;
     }
-
-    if (!userShopId) {
-      toast.error("No shop assigned to your account");
-      return;
-    }
-
     setLoading(true);
-
     try {
-      // Create sale
-      const { data: saleData, error: saleError } = await supabase
+      const { data: sale, error: saleError } = await supabase
         .from("sales")
         .insert({
-          agent_id: user?.id,
-          shop_id: userShopId,
+          agent_id: user!.id,
+          shop_id: userShopId!,
           total_amount: calculateTotal(),
           payment_method: paymentMethod,
-          notes: notes,
+          notes: notes || null,
           status: "completed",
         })
         .select()
@@ -143,163 +134,138 @@ const NewSale = () => {
 
       if (saleError) throw saleError;
 
-      // Create sale items
-      const { error: itemsError } = await supabase.from("sales_items").insert(
+      await supabase.from("sales_items").insert(
         saleItems.map((item) => ({
-          sale_id: saleData.id,
+          sale_id: sale.id,
           inventory_id: item.inventory_id,
           item_name: item.item_name,
           quantity: item.quantity,
           unit_price: item.unit_price,
           subtotal: item.subtotal,
+          barcode_scanned: item.barcode || null,
         }))
       );
 
-      if (itemsError) throw itemsError;
+      for (const item of saleItems) {
+        const inventoryItem = inventory.find((i) => i.id === item.inventory_id);
+        if (inventoryItem) {
+          await supabase
+            .from("inventory")
+            .update({ stock_quantity: inventoryItem.stock_quantity - item.quantity })
+            .eq("id", item.inventory_id);
+        }
+      }
 
-      toast.success("Sale recorded successfully!");
+      toast.success("Sale completed!");
       navigate("/sales");
     } catch (error: any) {
-      console.error("Error creating sale:", error);
-      toast.error(error.message || "Failed to create sale");
+      toast.error(error.message || "Failed to complete sale");
     } finally {
       setLoading(false);
     }
   };
 
+  const filteredInventory = inventory.filter((item) =>
+    item.item_name.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">New Sale</h1>
-        <p className="text-muted-foreground">Record a new sales transaction</p>
+    <div className="flex flex-col h-[calc(100vh-7rem)]">
+      <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="icon" onClick={() => navigate(-1)}>
+            <ArrowLeft className="h-5 w-5" />
+          </Button>
+          <h1 className="text-xl font-semibold">New Sale</h1>
+        </div>
+        <Button onClick={handleSubmit} disabled={loading || saleItems.length === 0}>
+          <Check className="h-4 w-4 mr-2" />
+          Complete
+        </Button>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        <Card>
-          <CardHeader>
-            <CardTitle>Sale Items</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {saleItems.map((item, index) => (
-              <div key={index} className="flex gap-4 items-end">
+      <Button size="lg" onClick={() => setShowScanner(true)} className="w-full mb-4 h-14">
+        <Camera className="h-5 w-5 mr-2" />
+        Scan Barcode
+      </Button>
+
+      <div className="relative mb-4">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <Input
+          placeholder="Search products..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          className="pl-9"
+        />
+      </div>
+
+      {saleItems.length > 0 && (
+        <div className="mb-4">
+          <h3 className="font-semibold mb-2 flex items-center justify-between">
+            <span>Cart ({saleItems.length})</span>
+            <span className="text-primary">${calculateTotal().toFixed(2)}</span>
+          </h3>
+          <div className="space-y-2">
+            {saleItems.map((item) => (
+              <div key={item.inventory_id} className="flex items-center justify-between p-3 border rounded-lg">
                 <div className="flex-1">
-                  <Label>Item</Label>
-                  <Select
-                    value={item.inventory_id}
-                    onValueChange={(value) => updateSaleItem(index, "inventory_id", value)}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {inventory.map((inv) => (
-                        <SelectItem key={inv.id} value={inv.id}>
-                          {inv.item_name} (Stock: {inv.stock_quantity})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <p className="font-medium">{item.item_name}</p>
+                  <p className="text-sm text-muted-foreground">${item.unit_price.toFixed(2)}</p>
                 </div>
-                <div className="w-32">
-                  <Label>Quantity</Label>
-                  <Input
-                    type="number"
-                    min="1"
-                    value={item.quantity}
-                    onChange={(e) => updateSaleItem(index, "quantity", e.target.value)}
-                  />
+                <div className="flex items-center gap-2">
+                  <Button size="icon" variant="outline" onClick={() => updateQuantity(item.inventory_id, item.quantity - 1)} className="h-8 w-8">
+                    <Minus className="h-3 w-3" />
+                  </Button>
+                  <span className="w-8 text-center">{item.quantity}</span>
+                  <Button size="icon" variant="outline" onClick={() => updateQuantity(item.inventory_id, item.quantity + 1)} className="h-8 w-8">
+                    <Plus className="h-3 w-3" />
+                  </Button>
+                  <Button size="icon" variant="ghost" onClick={() => removeItem(item.inventory_id)} className="h-8 w-8 text-destructive">
+                    <X className="h-4 w-4" />
+                  </Button>
                 </div>
-                <div className="w-32">
-                  <Label>Price</Label>
-                  <Input
-                    type="text"
-                    value={`$${item.unit_price.toFixed(2)}`}
-                    disabled
-                  />
-                </div>
-                <div className="w-32">
-                  <Label>Subtotal</Label>
-                  <Input
-                    type="text"
-                    value={`$${item.subtotal.toFixed(2)}`}
-                    disabled
-                  />
-                </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => removeSaleItem(index)}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
               </div>
             ))}
-
-            <Button
-              type="button"
-              variant="outline"
-              onClick={addSaleItem}
-              className="w-full"
-            >
-              <Plus className="mr-2 h-4 w-4" />
-              Add Item
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Payment Details</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
+          </div>
+          <div className="mt-4 space-y-3">
+            <div>
               <Label>Payment Method</Label>
               <Select value={paymentMethod} onValueChange={setPaymentMethod}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
+                <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="cash">Cash</SelectItem>
                   <SelectItem value="card">Card</SelectItem>
-                  <SelectItem value="mobile">Mobile Payment</SelectItem>
-                  <SelectItem value="credit">Credit</SelectItem>
+                  <SelectItem value="mobile">Mobile Money</SelectItem>
                 </SelectContent>
               </Select>
             </div>
-
-            <div className="space-y-2">
-              <Label>Notes (Optional)</Label>
-              <Textarea
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Add any notes about this sale..."
-              />
+            <div>
+              <Label>Notes</Label>
+              <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional notes..." rows={2} />
             </div>
-
-            <div className="flex items-center justify-between rounded-lg border p-4">
-              <span className="text-lg font-semibold">Total Amount:</span>
-              <span className="text-2xl font-bold text-primary">
-                ${calculateTotal().toFixed(2)}
-              </span>
-            </div>
-          </CardContent>
-        </Card>
-
-        <div className="flex gap-4">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => navigate("/sales")}
-            className="flex-1"
-          >
-            Cancel
-          </Button>
-          <Button type="submit" disabled={loading || saleItems.length === 0} className="flex-1">
-            {loading ? "Processing..." : "Complete Sale"}
-          </Button>
+          </div>
         </div>
-      </form>
+      )}
+
+      {saleItems.length === 0 && (
+        <div className="flex-1 overflow-y-auto">
+          {loading ? (
+            <p className="text-center py-8">Loading...</p>
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              {filteredInventory.map((item) => (
+                <button key={item.id} onClick={() => addItemToCart(item)} className="p-4 border rounded-lg text-left hover:bg-accent">
+                  <p className="font-medium text-sm mb-1">{item.item_name}</p>
+                  <p className="text-primary font-semibold">${item.unit_price.toFixed(2)}</p>
+                  <p className="text-xs text-muted-foreground">Stock: {item.stock_quantity}</p>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {showScanner && <BarcodeScanner onScan={handleBarcodeScanned} onClose={() => setShowScanner(false)} />}
     </div>
   );
 };

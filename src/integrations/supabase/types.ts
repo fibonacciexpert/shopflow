@@ -49,13 +49,18 @@ export type Database = {
       }
       inventory: {
         Row: {
+          barcode: string | null
           category: string | null
+          category_id: string | null
           created_at: string | null
           expiry_date: string | null
+          has_barcode: boolean | null
           id: string
           item_code: string | null
           item_name: string
+          product_type: Database["public"]["Enums"]["product_type"] | null
           reorder_level: number | null
+          requires_serial_tracking: boolean | null
           shop_id: string
           stock_quantity: number
           unit: string | null
@@ -63,13 +68,18 @@ export type Database = {
           updated_at: string | null
         }
         Insert: {
+          barcode?: string | null
           category?: string | null
+          category_id?: string | null
           created_at?: string | null
           expiry_date?: string | null
+          has_barcode?: boolean | null
           id?: string
           item_code?: string | null
           item_name: string
+          product_type?: Database["public"]["Enums"]["product_type"] | null
           reorder_level?: number | null
+          requires_serial_tracking?: boolean | null
           shop_id: string
           stock_quantity?: number
           unit?: string | null
@@ -77,13 +87,18 @@ export type Database = {
           updated_at?: string | null
         }
         Update: {
+          barcode?: string | null
           category?: string | null
+          category_id?: string | null
           created_at?: string | null
           expiry_date?: string | null
+          has_barcode?: boolean | null
           id?: string
           item_code?: string | null
           item_name?: string
+          product_type?: Database["public"]["Enums"]["product_type"] | null
           reorder_level?: number | null
+          requires_serial_tracking?: boolean | null
           shop_id?: string
           stock_quantity?: number
           unit?: string | null
@@ -92,6 +107,13 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "inventory_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "product_categories"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "inventory_shop_id_fkey"
             columns: ["shop_id"]
             isOneToOne: false
@@ -99,6 +121,39 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      product_categories: {
+        Row: {
+          created_at: string | null
+          description: string | null
+          icon: string | null
+          id: string
+          name: string
+          sort_order: number | null
+          status: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          description?: string | null
+          icon?: string | null
+          id?: string
+          name: string
+          sort_order?: number | null
+          status?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          description?: string | null
+          icon?: string | null
+          id?: string
+          name?: string
+          sort_order?: number | null
+          status?: string | null
+          updated_at?: string | null
+        }
+        Relationships: []
       }
       profiles: {
         Row: {
@@ -184,29 +239,35 @@ export type Database = {
       }
       sales_items: {
         Row: {
+          barcode_scanned: string | null
           id: string
           inventory_id: string | null
           item_name: string
           quantity: number
           sale_id: string
+          sim_card_id: string | null
           subtotal: number
           unit_price: number
         }
         Insert: {
+          barcode_scanned?: string | null
           id?: string
           inventory_id?: string | null
           item_name: string
           quantity: number
           sale_id: string
+          sim_card_id?: string | null
           subtotal: number
           unit_price: number
         }
         Update: {
+          barcode_scanned?: string | null
           id?: string
           inventory_id?: string | null
           item_name?: string
           quantity?: number
           sale_id?: string
+          sim_card_id?: string | null
           subtotal?: number
           unit_price?: number
         }
@@ -223,6 +284,13 @@ export type Database = {
             columns: ["sale_id"]
             isOneToOne: false
             referencedRelation: "sales"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_items_sim_card_id_fkey"
+            columns: ["sim_card_id"]
+            isOneToOne: false
+            referencedRelation: "sim_cards"
             referencedColumns: ["id"]
           },
         ]
@@ -259,6 +327,73 @@ export type Database = {
           updated_at?: string | null
         }
         Relationships: []
+      }
+      sim_cards: {
+        Row: {
+          activation_date: string | null
+          barcode: string
+          batch_number: string | null
+          created_at: string | null
+          expiry_date: string | null
+          iccid: string | null
+          id: string
+          inventory_id: string | null
+          shop_id: string
+          sold_in_sale_id: string | null
+          status: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          activation_date?: string | null
+          barcode: string
+          batch_number?: string | null
+          created_at?: string | null
+          expiry_date?: string | null
+          iccid?: string | null
+          id?: string
+          inventory_id?: string | null
+          shop_id: string
+          sold_in_sale_id?: string | null
+          status?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          activation_date?: string | null
+          barcode?: string
+          batch_number?: string | null
+          created_at?: string | null
+          expiry_date?: string | null
+          iccid?: string | null
+          id?: string
+          inventory_id?: string | null
+          shop_id?: string
+          sold_in_sale_id?: string | null
+          status?: string | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sim_cards_inventory_id_fkey"
+            columns: ["inventory_id"]
+            isOneToOne: false
+            referencedRelation: "inventory"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sim_cards_shop_id_fkey"
+            columns: ["shop_id"]
+            isOneToOne: false
+            referencedRelation: "shops"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sim_cards_sold_in_sale_id_fkey"
+            columns: ["sold_in_sale_id"]
+            isOneToOne: false
+            referencedRelation: "sales"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       transfers: {
         Row: {
@@ -360,6 +495,7 @@ export type Database = {
     }
     Enums: {
       app_role: "admin" | "manager" | "shop_manager" | "agent"
+      product_type: "sim_card" | "accessory"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -488,6 +624,7 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["admin", "manager", "shop_manager", "agent"],
+      product_type: ["sim_card", "accessory"],
     },
   },
 } as const
