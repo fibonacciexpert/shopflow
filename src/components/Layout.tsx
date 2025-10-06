@@ -11,11 +11,15 @@ interface LayoutProps {
 const Layout = ({ children }: LayoutProps) => {
   const { user } = useAuth();
 
+  if (!user) {
+    return <main className="flex-1 p-4 md:p-6">{children}</main>;
+  }
+
   return (
     <SidebarProvider>
       <div className="flex min-h-screen w-full">
         {/* Desktop sidebar */}
-        {user && <AppSidebar />}
+        <AppSidebar />
         
         <div className="flex flex-1 flex-col">
           {/* Desktop header */}

@@ -26,7 +26,7 @@ const Users = () => {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [newUser, setNewUser] = useState({ email: "", full_name: "", phone: "", role: "agent", shop_id: "" });
+  const [newUser, setNewUser] = useState({ email: "", full_name: "", phone: "", role: "agent", shop_id: "none" });
   const [shops, setShops] = useState<any[]>([]);
   const { toast } = useToast();
 
@@ -98,7 +98,7 @@ const Users = () => {
     }
 
     if (authData.user) {
-      await supabase.from("profiles").update({ shop_id: newUser.shop_id || null }).eq("id", authData.user.id);
+      await supabase.from("profiles").update({ shop_id: newUser.shop_id === "none" ? null : newUser.shop_id }).eq("id", authData.user.id);
       await supabase.from("user_roles").update({ role: newUser.role as "admin" | "manager" | "shop_manager" | "agent" }).eq("user_id", authData.user.id);
 
       toast({ 
@@ -108,7 +108,7 @@ const Users = () => {
       });
 
       setDialogOpen(false);
-      setNewUser({ email: "", full_name: "", phone: "", role: "agent", shop_id: "" });
+      setNewUser({ email: "", full_name: "", phone: "", role: "agent", shop_id: "none" });
       fetchUsers();
     }
   };
@@ -190,12 +190,12 @@ const Users = () => {
               </div>
               <div>
                 <Label>Assign to Shop (Optional)</Label>
-                <Select value={newUser.shop_id} onValueChange={(v) => setNewUser({ ...newUser, shop_id: v })}>
+                <Select value={newUser.shop_id || "none"} onValueChange={(v) => setNewUser({ ...newUser, shop_id: v === "none" ? "" : v })}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select shop" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">No shop</SelectItem>
+                    <SelectItem value="none">No shop</SelectItem>
                     {shops.map((shop) => (
                       <SelectItem key={shop.id} value={shop.id}>
                         {shop.name}
