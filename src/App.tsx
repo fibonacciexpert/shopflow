@@ -10,10 +10,12 @@ import Auth from "./pages/Auth";
 import Dashboard from "./pages/Dashboard";
 import Sales from "./pages/Sales";
 import NewSale from "./pages/NewSale";
-import NotFound from "./pages/NotFound";
+import Reports from "./pages/Reports";
+import Manager from "./pages/Manager";
 import Users from "./pages/admin/Users";
 import Shops from "./pages/admin/Shops";
 import Products from "./pages/admin/Products";
+import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
 
@@ -31,6 +33,8 @@ const App = () => (
               <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
               <Route path="/sales" element={<ProtectedRoute><Sales /></ProtectedRoute>} />
               <Route path="/sales/new" element={<ProtectedRoute allowedRoles={["agent", "shop_manager"]}><NewSale /></ProtectedRoute>} />
+              <Route path="/reports" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager", "agent"]}><Reports /></ProtectedRoute>} />
+              <Route path="/manager" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager"]}><Manager /></ProtectedRoute>} />
               <Route path="/admin/users" element={<ProtectedRoute allowedRoles={["admin"]}><Users /></ProtectedRoute>} />
               <Route path="/admin/shops" element={<ProtectedRoute allowedRoles={["admin"]}><Shops /></ProtectedRoute>} />
               <Route path="/admin/products" element={<ProtectedRoute allowedRoles={["admin"]}><Products /></ProtectedRoute>} />

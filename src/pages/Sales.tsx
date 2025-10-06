@@ -14,6 +14,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
+import { formatCurrency } from "@/lib/utils";
 
 interface Sale {
   id: string;
@@ -31,6 +32,7 @@ const Sales = () => {
   const { user, userRole, userShopId } = useAuth();
   const navigate = useNavigate();
   const [sales, setSales] = useState<Sale[]>([]);
+  const [currencyCode, setCurrencyCode] = useState("KES");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -72,6 +74,12 @@ const Sales = () => {
         }));
         
         setSales(enrichedSales);
+
+        // Fetch currency from first sale's shop
+        if (salesData[0]?.shop_id) {
+          const { data: shopData } = await supabase.from("shops").select("currency_code").eq("id", salesData[0].shop_id).single();
+          if (shopData) setCurrencyCode(shopData.currency_code);
+        }
       } else {
         setSales([]);
       }
@@ -148,7 +156,7 @@ const Sales = () => {
                       </TableCell>
                       <TableCell>{sale.agent_profile?.full_name || "Unknown"}</TableCell>
                       <TableCell className="font-medium">
-                        ${Number(sale.total_amount).toFixed(2)}
+                        {formatCurrency(Number(sale.total_amount), currencyCode)}
                       </TableCell>
                       <TableCell className="capitalize">{sale.payment_method}</TableCell>
                       <TableCell>

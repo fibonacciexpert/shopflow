@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
-import { Home, ShoppingCart, Package, User } from "lucide-react";
+import { Home, ShoppingCart, Package, BarChart3 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
 
@@ -11,7 +11,7 @@ const BottomNav = () => {
     { path: "/dashboard", icon: Home, label: "Home", roles: ["admin", "manager", "shop_manager", "agent"] },
     { path: "/sales/new", icon: ShoppingCart, label: "Sell", roles: ["agent", "shop_manager"], primary: true },
     { path: "/sales", icon: Package, label: "Sales", roles: ["admin", "manager", "shop_manager", "agent"] },
-    { path: "/admin/users", icon: User, label: "Users", roles: ["admin"] },
+    { path: "/reports", icon: BarChart3, label: "Reports", roles: ["admin", "manager", "shop_manager", "agent"] },
   ];
 
   const filteredItems = navItems.filter((item) => 

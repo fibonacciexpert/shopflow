@@ -1,4 +1,4 @@
-import { Home, Package, ShoppingCart, Users, Store, FileText, Settings, LogOut, BarChart3 } from "lucide-react";
+import { Home, Package, ShoppingCart, Users, Store, Settings, LogOut, BarChart3, Package2 } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -28,11 +28,13 @@ const AppSidebar = () => {
   // Define menu items based on role
   const menuItems = [
     { title: "Dashboard", url: "/dashboard", icon: Home, roles: ["admin", "manager", "shop_manager", "agent"] },
-    { title: "Sales", url: "/sales", icon: ShoppingCart, roles: ["admin", "manager", "shop_manager", "agent"] },
-    { title: "Products", url: "/admin/products", icon: Package, roles: ["admin"] },
-    { title: "Shops", url: "/admin/shops", icon: Store, roles: ["admin"] },
+    { title: "New Sale", url: "/sales/new", icon: ShoppingCart, roles: ["agent", "shop_manager"] },
+    { title: "Sales", url: "/sales", icon: Package, roles: ["admin", "manager", "shop_manager", "agent"] },
+    { title: "Reports", url: "/reports", icon: BarChart3, roles: ["admin", "manager", "shop_manager", "agent"] },
+    { title: "Manager", url: "/manager", icon: Settings, roles: ["admin", "manager", "shop_manager"] },
     { title: "Users", url: "/admin/users", icon: Users, roles: ["admin"] },
-    { title: "Reports", url: "/reports", icon: BarChart3, roles: ["admin", "manager", "shop_manager"] },
+    { title: "Shops", url: "/admin/shops", icon: Store, roles: ["admin"] },
+    { title: "Products", url: "/admin/products", icon: Package2, roles: ["admin"] },
   ];
 
   const filteredItems = menuItems.filter(item => 
