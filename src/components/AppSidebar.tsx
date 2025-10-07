@@ -1,4 +1,4 @@
-import { Home, Package, ShoppingCart, Users, Store, Settings, LogOut, BarChart3, Package2, Smartphone } from "lucide-react";
+import { Home, Package, ShoppingCart, Users, Store, Settings, LogOut, BarChart3, Package2 } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -29,7 +29,6 @@ const AppSidebar = () => {
   const menuItems = [
     { title: "Dashboard", url: "/dashboard", icon: Home, roles: ["admin", "manager", "shop_manager", "agent"] },
     { title: "New Sale", url: "/sales/new", icon: ShoppingCart, roles: ["agent", "shop_manager"] },
-    { title: "SIM Sales", url: "/sim-sale", icon: Smartphone, roles: ["agent", "shop_manager"] },
     { title: "Sales", url: "/sales", icon: Package, roles: ["admin", "manager", "shop_manager", "agent"] },
     { title: "Reports", url: "/reports", icon: BarChart3, roles: ["admin", "manager", "shop_manager", "agent"] },
     { title: "Manager", url: "/manager", icon: Settings, roles: ["admin", "manager", "shop_manager"] },
