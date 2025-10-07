@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Search, Edit, Shield } from "lucide-react";
+import { Plus, Search, Edit, Shield, Copy, Key, Eye, EyeOff } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -26,7 +26,8 @@ const Users = () => {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [newUser, setNewUser] = useState({ email: "", full_name: "", phone: "", role: "agent", shop_id: "none" });
+  const [newUser, setNewUser] = useState({ email: "", full_name: "", phone: "", role: "agent", shop_id: "none", password: "" });
+  const [showPassword, setShowPassword] = useState(false);
   const [shops, setShops] = useState<any[]>([]);
   const { toast } = useToast();
 
@@ -74,13 +75,32 @@ const Users = () => {
     setLoading(false);
   };
 
+  const generateStrongPassword = () => {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$%";
+    let password = "";
+    for (let i = 0; i < 12; i++) {
+      password += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    setNewUser({ ...newUser, password });
+  };
+
+  const copyToClipboard = (text: string) => {
+    navigator.clipboard.writeText(text);
+    toast({ title: "Copied", description: "Password copied to clipboard" });
+  };
+
   const handleCreateUser = async () => {
     if (!newUser.email || !newUser.full_name) {
       toast({ title: "Error", description: "Email and name are required", variant: "destructive" });
       return;
     }
 
-    const tempPassword = Math.random().toString(36).slice(-8);
+    if (!newUser.password || newUser.password.length < 8) {
+      toast({ title: "Error", description: "Password must be at least 8 characters", variant: "destructive" });
+      return;
+    }
+
+    const tempPassword = newUser.password;
     
     const { data: authData, error: authError } = await supabase.auth.admin.createUser({
       email: newUser.email,
@@ -103,12 +123,13 @@ const Users = () => {
 
       toast({ 
         title: "User created", 
-        description: `Password: ${tempPassword}. Please save this!`,
+        description: `Password: ${tempPassword}. Make sure they have saved it!`,
         duration: 10000,
       });
 
       setDialogOpen(false);
-      setNewUser({ email: "", full_name: "", phone: "", role: "agent", shop_id: "none" });
+      setNewUser({ email: "", full_name: "", phone: "", role: "agent", shop_id: "none", password: "" });
+      setShowPassword(false);
       fetchUsers();
     }
   };
@@ -173,6 +194,41 @@ const Users = () => {
                   onChange={(e) => setNewUser({ ...newUser, phone: e.target.value })}
                   placeholder="+254700000000"
                 />
+              </div>
+              <div>
+                <Label>Password</Label>
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <Input
+                      type={showPassword ? "text" : "password"}
+                      value={newUser.password}
+                      onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
+                      placeholder="Enter password (min 8 chars)"
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="absolute right-0 top-0 h-full"
+                      onClick={() => setShowPassword(!showPassword)}
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </Button>
+                  </div>
+                  <Button type="button" variant="outline" onClick={generateStrongPassword}>
+                    <Key className="h-4 w-4" />
+                  </Button>
+                  {newUser.password && (
+                    <Button type="button" variant="outline" onClick={() => copyToClipboard(newUser.password)}>
+                      <Copy className="h-4 w-4" />
+                    </Button>
+                  )}
+                </div>
+                {newUser.password && (
+                  <p className={`text-xs mt-1 ${newUser.password.length >= 8 ? 'text-green-600' : 'text-destructive'}`}>
+                    {newUser.password.length >= 8 ? '✓ Strong password' : '✗ Too short (min 8 chars)'}
+                  </p>
+                )}
               </div>
               <div>
                 <Label>Role</Label>

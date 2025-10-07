@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { DollarSign, ShoppingCart, Camera } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
+import ChangePasswordDialog from "@/components/ChangePasswordDialog";
 
 const Dashboard = () => {
   const navigate = useNavigate();
@@ -45,9 +46,12 @@ const Dashboard = () => {
   if (userRole === "agent") {
     return (
       <div className="space-y-4">
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold mb-1">Good day! 👋</h1>
-          <p className="text-muted-foreground">Ready to make sales?</p>
+        <div className="mb-6 flex items-start justify-between">
+          <div>
+            <h1 className="text-2xl font-bold mb-1">Good day! 👋</h1>
+            <p className="text-muted-foreground">Ready to make sales?</p>
+          </div>
+          <ChangePasswordDialog />
         </div>
         <Card>
           <CardHeader><CardTitle className="text-base">Today's Performance</CardTitle></CardHeader>
@@ -74,9 +78,12 @@ const Dashboard = () => {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">Dashboard</h1>
-        <p className="text-muted-foreground">Welcome back!</p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold">Dashboard</h1>
+          <p className="text-muted-foreground">Welcome back!</p>
+        </div>
+        <ChangePasswordDialog />
       </div>
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card>
