@@ -47,10 +47,10 @@ const Dashboard = () => {
   if (userRole === "agent") {
     return (
       <div className="space-y-4">
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold mb-1">Good day! 👋</h1>
-          <p className="text-muted-foreground">Ready to make sales?</p>
-        </div>
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold mb-1">Good day! 👋</h1>
+        <p className="text-muted-foreground">Ready to make sales?</p>
+      </div>
         <Card>
           <CardHeader><CardTitle className="text-base">Today's Performance</CardTitle></CardHeader>
           <CardContent>
