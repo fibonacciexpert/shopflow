@@ -42,7 +42,7 @@ interface InventoryItem {
   reorder_level: number;
 }
 
-const Manager = () => {
+const Inventory = () => {
   const { userRole, userShopId } = useAuth();
   const [shops, setShops] = useState<Shop[]>([]);
   const [selectedShop, setSelectedShop] = useState<string>("");
@@ -163,8 +163,8 @@ const Manager = () => {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold">Manage</h1>
-          <p className="text-muted-foreground">Manage inventory, users, and operations within your purview</p>
+          <h1 className="text-3xl font-bold">Inventory</h1>
+          <p className="text-muted-foreground">Manage stock levels, enable products, and review inventory suggestions</p>
         </div>
       </div>
 
@@ -177,7 +177,7 @@ const Manager = () => {
       ) : (
         <Tabs defaultValue="inventory" className="w-full">
           <TabsList>
-            <TabsTrigger value="inventory">Inventory</TabsTrigger>
+            <TabsTrigger value="inventory">Stock</TabsTrigger>
             <TabsTrigger value="suggestions">Suggestions</TabsTrigger>
           </TabsList>
 
@@ -326,4 +326,4 @@ const Manager = () => {
   );
 };
 
-export default Manager;
+export default Inventory;
