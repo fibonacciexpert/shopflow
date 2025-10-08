@@ -15,6 +15,9 @@ import Inventory from "./pages/Inventory";
 import Users from "./pages/admin/Users";
 import Shops from "./pages/admin/Shops";
 import Products from "./pages/admin/Products";
+import Transfers from "./pages/Transfers";
+import ActivityMonitor from "./pages/ActivityMonitor";
+import AuditLogs from "./pages/AuditLogs";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -38,6 +41,9 @@ const App = () => (
               <Route path="/admin/users" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager"]}><Users /></ProtectedRoute>} />
               <Route path="/admin/shops" element={<ProtectedRoute allowedRoles={["admin"]}><Shops /></ProtectedRoute>} />
               <Route path="/admin/products" element={<ProtectedRoute allowedRoles={["admin", "manager"]}><Products /></ProtectedRoute>} />
+              <Route path="/transfers" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager", "agent"]}><Transfers /></ProtectedRoute>} />
+              <Route path="/activity" element={<ProtectedRoute allowedRoles={["admin", "manager"]}><ActivityMonitor /></ProtectedRoute>} />
+              <Route path="/audit-logs" element={<ProtectedRoute allowedRoles={["admin"]}><AuditLogs /></ProtectedRoute>} />
               <Route path="*" element={<NotFound />} />
             </Routes>
           </Layout>

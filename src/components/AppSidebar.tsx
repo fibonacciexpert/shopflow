@@ -1,4 +1,4 @@
-import { Home, Package, ShoppingCart, Users, Store, Settings, LogOut, BarChart3, Package2, User, ChevronUp } from "lucide-react";
+import { Home, Package, ShoppingCart, Users, Store, Settings, LogOut, BarChart3, Package2, User, ChevronUp, ArrowRightLeft, Activity, FileText } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { useState, useEffect } from "react";
@@ -52,9 +52,12 @@ const AppSidebar = () => {
     { title: "Sales", url: "/sales", icon: Package, roles: ["admin", "manager", "shop_manager", "agent"] },
     { title: "Reports", url: "/reports", icon: BarChart3, roles: ["admin", "manager", "shop_manager", "agent"] },
     { title: "Inventory", url: "/inventory", icon: Package, roles: ["admin", "manager", "shop_manager"] },
+    { title: "Transfers", url: "/transfers", icon: ArrowRightLeft, roles: ["admin", "manager", "shop_manager", "agent"] },
+    { title: "Activity", url: "/activity", icon: Activity, roles: ["admin", "manager"] },
     { title: "Users", url: "/admin/users", icon: Users, roles: ["admin", "manager", "shop_manager"] },
     { title: "Shops", url: "/admin/shops", icon: Store, roles: ["admin"] },
     { title: "Products", url: "/admin/products", icon: Package2, roles: ["admin", "manager"] },
+    { title: "Audit Logs", url: "/audit-logs", icon: FileText, roles: ["admin"] },
   ];
 
   const filteredItems = menuItems.filter(item => 
