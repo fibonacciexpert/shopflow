@@ -121,17 +121,17 @@ const AppSidebar = () => {
               {open && <ChevronUp className="h-4 w-4 text-sidebar-foreground/60" />}
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="w-64 p-0" align="end" side="top">
+          <PopoverContent className="w-72 p-0" align="end" side="top">
             <div className="p-4">
-              <div className="flex items-center gap-3 mb-3">
-                <Avatar className="h-12 w-12">
+              <div className="flex items-start gap-3 mb-3">
+                <Avatar className="h-12 w-12 flex-shrink-0">
                   <AvatarFallback className="bg-primary text-primary-foreground text-lg">
                     {profileData?.full_name?.charAt(0)?.toUpperCase() || user?.email?.charAt(0)?.toUpperCase() || "U"}
                   </AvatarFallback>
                 </Avatar>
-                <div className="flex flex-col">
-                  <span className="font-medium">{profileData?.full_name || "User"}</span>
-                  <span className="text-sm text-muted-foreground">{user?.email}</span>
+                <div className="flex flex-col min-w-0 flex-1">
+                  <span className="font-medium truncate">{profileData?.full_name || "User"}</span>
+                  <span className="text-sm text-muted-foreground break-words">{user?.email}</span>
                   <span className="text-xs text-muted-foreground capitalize mt-1">
                     {userRole?.replace("_", " ")}
                   </span>
