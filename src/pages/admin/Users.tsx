@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,6 +23,7 @@ interface User {
 }
 
 const Users = () => {
+  const { userRole, userShopId } = useAuth();
   const [users, setUsers] = useState<User[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -36,6 +38,13 @@ const Users = () => {
     fetchShops();
   }, []);
 
+  // Auto-set shop for shop_managers when dialog opens
+  useEffect(() => {
+    if (dialogOpen && userRole === 'shop_manager' && userShopId) {
+      setNewUser(prev => ({ ...prev, shop_id: userShopId }));
+    }
+  }, [dialogOpen, userRole, userShopId]);
+
   const fetchShops = async () => {
     const { data } = await supabase.from("shops").select("id, name").eq("status", "active");
     if (data) setShops(data);
@@ -43,7 +52,9 @@ const Users = () => {
 
   const fetchUsers = async () => {
     setLoading(true);
-    const { data: profiles } = await supabase
+    
+    // Build query based on role
+    let query = supabase
       .from("profiles")
       .select(`
         id,
@@ -53,6 +64,13 @@ const Users = () => {
         status,
         shops(name)
       `);
+    
+    // Shop managers can only see users from their shop
+    if (userRole === 'shop_manager' && userShopId) {
+      query = query.eq('shop_id', userShopId);
+    }
+
+    const { data: profiles } = await query;
 
     if (profiles) {
       const usersWithRoles = await Promise.all(
@@ -100,26 +118,41 @@ const Users = () => {
       return;
     }
 
-    const tempPassword = newUser.password;
-    
-    const { data: authData, error: authError } = await supabase.auth.admin.createUser({
-      email: newUser.email,
-      password: tempPassword,
-      email_confirm: true,
-      user_metadata: {
-        full_name: newUser.full_name,
-        phone: newUser.phone,
-      },
-    });
-
-    if (authError) {
-      toast({ title: "Error", description: authError.message, variant: "destructive" });
+    // Shop managers must assign users to their shop
+    if (userRole === 'shop_manager' && newUser.shop_id !== userShopId) {
+      toast({ title: "Error", description: "You can only create users for your shop", variant: "destructive" });
       return;
     }
 
-    if (authData.user) {
-      await supabase.from("profiles").update({ shop_id: newUser.shop_id === "none" ? null : newUser.shop_id }).eq("id", authData.user.id);
-      await supabase.from("user_roles").update({ role: newUser.role as "admin" | "manager" | "shop_manager" | "agent" }).eq("user_id", authData.user.id);
+    const tempPassword = newUser.password;
+    
+    try {
+      // Get the current session token
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
+        throw new Error('No active session');
+      }
+
+      // Call the edge function to create user
+      const { data, error } = await supabase.functions.invoke('create-user', {
+        body: {
+          email: newUser.email,
+          password: tempPassword,
+          full_name: newUser.full_name,
+          phone: newUser.phone,
+          role: newUser.role,
+          shop_id: newUser.shop_id,
+        },
+      });
+
+      if (error) {
+        console.error('Edge function error:', error);
+        throw error;
+      }
+
+      if (!data.success) {
+        throw new Error(data.error || 'Failed to create user');
+      }
 
       toast({ 
         title: "User created", 
@@ -131,6 +164,13 @@ const Users = () => {
       setNewUser({ email: "", full_name: "", phone: "", role: "agent", shop_id: "none", password: "" });
       setShowPassword(false);
       fetchUsers();
+    } catch (error: any) {
+      console.error('Error creating user:', error);
+      toast({ 
+        title: "Error", 
+        description: error.message || "Failed to create user", 
+        variant: "destructive" 
+      });
     }
   };
 
@@ -237,26 +277,34 @@ const Users = () => {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="admin">Admin</SelectItem>
-                    <SelectItem value="manager">Manager</SelectItem>
+                    {userRole === 'admin' && <SelectItem value="admin">Admin</SelectItem>}
+                    {(userRole === 'admin' || userRole === 'manager') && (
+                      <SelectItem value="manager">Manager</SelectItem>
+                    )}
                     <SelectItem value="shop_manager">Shop Manager</SelectItem>
                     <SelectItem value="agent">Agent</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
               <div>
-                <Label>Assign to Shop (Optional)</Label>
-                <Select value={newUser.shop_id || "none"} onValueChange={(v) => setNewUser({ ...newUser, shop_id: v === "none" ? "" : v })}>
+                <Label>Assign to Shop {userRole === 'shop_manager' ? '(Required)' : '(Optional)'}</Label>
+                <Select 
+                  value={newUser.shop_id || (userRole === 'shop_manager' ? userShopId || "none" : "none")} 
+                  onValueChange={(v) => setNewUser({ ...newUser, shop_id: v === "none" ? "" : v })}
+                  disabled={userRole === 'shop_manager'}
+                >
                   <SelectTrigger>
                     <SelectValue placeholder="Select shop" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="none">No shop</SelectItem>
-                    {shops.map((shop) => (
-                      <SelectItem key={shop.id} value={shop.id}>
-                        {shop.name}
-                      </SelectItem>
-                    ))}
+                    {userRole !== 'shop_manager' && <SelectItem value="none">No shop</SelectItem>}
+                    {shops
+                      .filter(shop => userRole !== 'shop_manager' || shop.id === userShopId)
+                      .map((shop) => (
+                        <SelectItem key={shop.id} value={shop.id}>
+                          {shop.name}
+                        </SelectItem>
+                      ))}
                   </SelectContent>
                 </Select>
               </div>
