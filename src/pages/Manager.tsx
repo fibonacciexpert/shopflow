@@ -163,8 +163,8 @@ const Manager = () => {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold">Manager Dashboard</h1>
-          <p className="text-muted-foreground">Manage shop inventory, users, and operations</p>
+          <h1 className="text-3xl font-bold">Manage</h1>
+          <p className="text-muted-foreground">Manage inventory, users, and operations within your purview</p>
         </div>
       </div>
 
@@ -182,23 +182,25 @@ const Manager = () => {
           </TabsList>
 
           <TabsContent value="inventory" className="space-y-4 mt-4">
-            <Card>
-              <CardHeader>
-                <CardTitle>Shop Selection</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Select value={selectedShop} onValueChange={setSelectedShop}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select a shop" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {shops.map(shop => (
-                      <SelectItem key={shop.id} value={shop.id}>{shop.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </CardContent>
-            </Card>
+            {(userRole === "admin" || userRole === "manager") && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>Shop Selection</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <Select value={selectedShop} onValueChange={setSelectedShop}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select a shop" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {shops.map(shop => (
+                        <SelectItem key={shop.id} value={shop.id}>{shop.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </CardContent>
+              </Card>
+            )}
 
             {selectedShop && (
               <>

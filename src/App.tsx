@@ -35,7 +35,7 @@ const App = () => (
               <Route path="/sales/new" element={<ProtectedRoute allowedRoles={["agent", "shop_manager"]}><NewSale /></ProtectedRoute>} />
               <Route path="/reports" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager", "agent"]}><Reports /></ProtectedRoute>} />
               <Route path="/manager" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager"]}><Manager /></ProtectedRoute>} />
-              <Route path="/admin/users" element={<ProtectedRoute allowedRoles={["admin"]}><Users /></ProtectedRoute>} />
+              <Route path="/admin/users" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager"]}><Users /></ProtectedRoute>} />
               <Route path="/admin/shops" element={<ProtectedRoute allowedRoles={["admin"]}><Shops /></ProtectedRoute>} />
               <Route path="/admin/products" element={<ProtectedRoute allowedRoles={["admin"]}><Products /></ProtectedRoute>} />
               <Route path="*" element={<NotFound />} />

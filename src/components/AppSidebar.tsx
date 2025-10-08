@@ -31,8 +31,8 @@ const AppSidebar = () => {
     { title: "New Sale", url: "/sales/new", icon: ShoppingCart, roles: ["agent", "shop_manager"] },
     { title: "Sales", url: "/sales", icon: Package, roles: ["admin", "manager", "shop_manager", "agent"] },
     { title: "Reports", url: "/reports", icon: BarChart3, roles: ["admin", "manager", "shop_manager", "agent"] },
-    { title: "Manager", url: "/manager", icon: Settings, roles: ["admin", "manager", "shop_manager"] },
-    { title: "Users", url: "/admin/users", icon: Users, roles: ["admin"] },
+    { title: "Manage", url: "/manager", icon: Settings, roles: ["admin", "manager", "shop_manager"] },
+    { title: "Users", url: "/admin/users", icon: Users, roles: ["admin", "manager", "shop_manager"] },
     { title: "Shops", url: "/admin/shops", icon: Store, roles: ["admin"] },
     { title: "Products", url: "/admin/products", icon: Package2, roles: ["admin"] },
   ];
