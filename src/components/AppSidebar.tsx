@@ -43,7 +43,9 @@ const AppSidebar = () => {
   
   const isActive = (path: string) => location.pathname === path;
   const getNavCls = ({ isActive }: { isActive: boolean }) =>
-    isActive ? "bg-sidebar-accent text-sidebar-accent-foreground" : "hover:bg-sidebar-accent/50";
+    isActive 
+      ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold border-l-4 border-primary" 
+      : "hover:bg-sidebar-accent/50";
 
   // Define menu items based on role
   const menuItems = [
@@ -67,14 +69,12 @@ const AppSidebar = () => {
   return (
     <Sidebar className={open ? "w-60" : "w-14"}>
       <SidebarHeader className="border-b border-sidebar-border p-4">
-        {open && (
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sidebar-primary">
-              <Store className="h-5 w-5 text-sidebar-primary-foreground" />
-            </div>
-            <span className="text-lg font-semibold text-sidebar-foreground">ShopFlow</span>
+        <div className={`flex items-center ${open ? 'gap-2' : 'justify-center'}`}>
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sidebar-primary">
+            <Store className="h-5 w-5 text-sidebar-primary-foreground" />
           </div>
-        )}
+          {open && <span className="text-lg font-semibold text-sidebar-foreground">ShopFlow</span>}
+        </div>
       </SidebarHeader>
 
       <SidebarContent>
