@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { DollarSign, ShoppingCart, Camera } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import ChangePasswordDialog from "@/components/ChangePasswordDialog";
+import { LowStockAlerts } from "@/components/LowStockAlerts";
+import { InventorySuggestions } from "@/components/InventorySuggestions";
 
 const Dashboard = () => {
   const navigate = useNavigate();
@@ -72,6 +74,7 @@ const Dashboard = () => {
           <Camera className="h-6 w-6 mr-2" />
           Scan & Sell
         </Button>
+        <InventorySuggestions />
       </div>
     );
   }
@@ -105,6 +108,8 @@ const Dashboard = () => {
           </CardContent>
         </Card>
       </div>
+      <LowStockAlerts />
+      {(userRole === "manager" || userRole === "shop_manager") && <InventorySuggestions />}
     </div>
   );
 };

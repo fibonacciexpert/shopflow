@@ -9,9 +9,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/hooks/use-toast";
 import { Plus, Edit, Package } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
+import { LowStockAlerts } from "@/components/LowStockAlerts";
+import { InventorySuggestions } from "@/components/InventorySuggestions";
 
 interface Shop {
   id: string;
@@ -161,148 +164,161 @@ const Manager = () => {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold">Manager Dashboard</h1>
-          <p className="text-muted-foreground">Manage products and inventory</p>
+          <p className="text-muted-foreground">Manage shop inventory, users, and operations</p>
         </div>
       </div>
+
+      <LowStockAlerts />
 
       {loading ? (
         <div className="flex justify-center p-8">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
         </div>
       ) : (
-        <>
-          <Card>
-            <CardHeader>
-              <CardTitle>Shop Selection</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Select value={selectedShop} onValueChange={setSelectedShop}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select a shop" />
-                </SelectTrigger>
-                <SelectContent>
-                  {shops.map(shop => (
-                    <SelectItem key={shop.id} value={shop.id}>{shop.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </CardContent>
-          </Card>
+        <Tabs defaultValue="inventory" className="w-full">
+          <TabsList>
+            <TabsTrigger value="inventory">Inventory</TabsTrigger>
+            <TabsTrigger value="suggestions">Suggestions</TabsTrigger>
+          </TabsList>
 
-          {selectedShop && (
-            <>
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between">
-                  <CardTitle>Inventory</CardTitle>
-                  <Dialog open={showEnableDialog} onOpenChange={setShowEnableDialog}>
-                    <DialogTrigger asChild>
-                      <Button>
-                        <Plus className="h-4 w-4 mr-2" />
-                        Enable Products
-                      </Button>
-                    </DialogTrigger>
-                    <DialogContent className="max-w-2xl">
-                      <DialogHeader>
-                        <DialogTitle>Enable Products for {currentShop?.name}</DialogTitle>
-                      </DialogHeader>
-                      <div className="max-h-[400px] overflow-y-auto">
-                        {availableProducts.length === 0 ? (
-                          <p className="text-muted-foreground text-center py-4">All products are already enabled</p>
-                        ) : (
-                          availableProducts.map(product => (
-                            <div key={product.id} className="flex items-center space-x-2 py-2 border-b">
-                              <Checkbox
-                                checked={selectedProducts.has(product.id)}
-                                onCheckedChange={(checked) => {
-                                  const newSet = new Set(selectedProducts);
-                                  if (checked) newSet.add(product.id);
-                                  else newSet.delete(product.id);
-                                  setSelectedProducts(newSet);
-                                }}
-                              />
-                              <div className="flex-1">
-                                <p className="font-medium">{product.name}</p>
-                                <p className="text-sm text-muted-foreground">{product.description}</p>
-                                <p className="text-sm">Suggested: {formatCurrency(product.suggested_price || 0, currentShop?.currency_code || "KES")}</p>
+          <TabsContent value="inventory" className="space-y-4 mt-4">
+            <Card>
+              <CardHeader>
+                <CardTitle>Shop Selection</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Select value={selectedShop} onValueChange={setSelectedShop}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select a shop" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {shops.map(shop => (
+                      <SelectItem key={shop.id} value={shop.id}>{shop.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </CardContent>
+            </Card>
+
+            {selectedShop && (
+              <>
+                <Card>
+                  <CardHeader className="flex flex-row items-center justify-between">
+                    <CardTitle>Inventory</CardTitle>
+                    <Dialog open={showEnableDialog} onOpenChange={setShowEnableDialog}>
+                      <DialogTrigger asChild>
+                        <Button>
+                          <Plus className="h-4 w-4 mr-2" />
+                          Enable Products
+                        </Button>
+                      </DialogTrigger>
+                      <DialogContent className="max-w-2xl">
+                        <DialogHeader>
+                          <DialogTitle>Enable Products for {currentShop?.name}</DialogTitle>
+                        </DialogHeader>
+                        <div className="max-h-[400px] overflow-y-auto">
+                          {availableProducts.length === 0 ? (
+                            <p className="text-muted-foreground text-center py-4">All products are already enabled</p>
+                          ) : (
+                            availableProducts.map(product => (
+                              <div key={product.id} className="flex items-center space-x-2 py-2 border-b">
+                                <Checkbox
+                                  checked={selectedProducts.has(product.id)}
+                                  onCheckedChange={(checked) => {
+                                    const newSet = new Set(selectedProducts);
+                                    if (checked) newSet.add(product.id);
+                                    else newSet.delete(product.id);
+                                    setSelectedProducts(newSet);
+                                  }}
+                                />
+                                <div className="flex-1">
+                                  <p className="font-medium">{product.name}</p>
+                                  <p className="text-sm text-muted-foreground">{product.description}</p>
+                                  <p className="text-sm">Suggested: {formatCurrency(product.suggested_price || 0, currentShop?.currency_code || "KES")}</p>
+                                </div>
                               </div>
-                            </div>
-                          ))
-                        )}
+                            ))
+                          )}
+                        </div>
+                        <Button onClick={handleEnableProducts} disabled={selectedProducts.size === 0}>
+                          Enable {selectedProducts.size} Product(s)
+                        </Button>
+                      </DialogContent>
+                    </Dialog>
+                  </CardHeader>
+                  <CardContent>
+                    {inventory.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center p-8 text-center">
+                        <Package className="h-12 w-12 text-muted-foreground mb-2" />
+                        <p className="text-muted-foreground">No products enabled yet</p>
                       </div>
-                      <Button onClick={handleEnableProducts} disabled={selectedProducts.size === 0}>
-                        Enable {selectedProducts.size} Product(s)
-                      </Button>
-                    </DialogContent>
-                  </Dialog>
-                </CardHeader>
-                <CardContent>
-                  {inventory.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center p-8 text-center">
-                      <Package className="h-12 w-12 text-muted-foreground mb-2" />
-                      <p className="text-muted-foreground">No products enabled yet</p>
-                    </div>
-                  ) : (
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Product</TableHead>
-                          <TableHead>Barcode</TableHead>
-                          <TableHead className="text-right">Stock</TableHead>
-                          <TableHead className="text-right">Price</TableHead>
-                          <TableHead className="text-right">Reorder Level</TableHead>
-                          <TableHead></TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {inventory.map(item => (
-                          <TableRow key={item.id}>
-                            <TableCell className="font-medium">{item.item_name}</TableCell>
-                            <TableCell>{item.barcode || "-"}</TableCell>
-                            <TableCell className="text-right">{item.stock_quantity}</TableCell>
-                            <TableCell className="text-right">{formatCurrency(Number(item.unit_price), currentShop?.currency_code || "KES")}</TableCell>
-                            <TableCell className="text-right">{item.reorder_level}</TableCell>
-                            <TableCell>
-                              <Button variant="ghost" size="sm" onClick={() => openEditDialog(item)}>
-                                <Edit className="h-4 w-4" />
-                              </Button>
-                            </TableCell>
+                    ) : (
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Product</TableHead>
+                            <TableHead>Barcode</TableHead>
+                            <TableHead className="text-right">Stock</TableHead>
+                            <TableHead className="text-right">Price</TableHead>
+                            <TableHead className="text-right">Reorder Level</TableHead>
+                            <TableHead></TableHead>
                           </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  )}
-                </CardContent>
-              </Card>
+                        </TableHeader>
+                        <TableBody>
+                          {inventory.map(item => (
+                            <TableRow key={item.id}>
+                              <TableCell className="font-medium">{item.item_name}</TableCell>
+                              <TableCell>{item.barcode || "-"}</TableCell>
+                              <TableCell className="text-right">{item.stock_quantity}</TableCell>
+                              <TableCell className="text-right">{formatCurrency(Number(item.unit_price), currentShop?.currency_code || "KES")}</TableCell>
+                              <TableCell className="text-right">{item.reorder_level}</TableCell>
+                              <TableCell>
+                                <Button variant="ghost" size="sm" onClick={() => openEditDialog(item)}>
+                                  <Edit className="h-4 w-4" />
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    )}
+                  </CardContent>
+                </Card>
 
-              <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
-                <DialogContent>
-                  <DialogHeader>
-                    <DialogTitle>Edit {editingItem?.item_name}</DialogTitle>
-                  </DialogHeader>
-                  <div className="space-y-4">
-                    <div>
-                      <Label>Barcode</Label>
-                      <Input value={formData.barcode} onChange={(e) => setFormData({ ...formData, barcode: e.target.value })} placeholder="Enter barcode" />
+                <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>Edit {editingItem?.item_name}</DialogTitle>
+                    </DialogHeader>
+                    <div className="space-y-4">
+                      <div>
+                        <Label>Barcode</Label>
+                        <Input value={formData.barcode} onChange={(e) => setFormData({ ...formData, barcode: e.target.value })} placeholder="Enter barcode" />
+                      </div>
+                      <div>
+                        <Label>Stock Quantity</Label>
+                        <Input type="number" value={formData.stock} onChange={(e) => setFormData({ ...formData, stock: Number(e.target.value) })} />
+                      </div>
+                      <div>
+                        <Label>Unit Price ({currentShop?.currency_code})</Label>
+                        <Input type="number" step="0.01" value={formData.price} onChange={(e) => setFormData({ ...formData, price: Number(e.target.value) })} />
+                      </div>
+                      <div>
+                        <Label>Reorder Level</Label>
+                        <Input type="number" value={formData.reorderLevel} onChange={(e) => setFormData({ ...formData, reorderLevel: Number(e.target.value) })} />
+                      </div>
+                      <Button onClick={handleUpdateInventory} className="w-full">Update Inventory</Button>
                     </div>
-                    <div>
-                      <Label>Stock Quantity</Label>
-                      <Input type="number" value={formData.stock} onChange={(e) => setFormData({ ...formData, stock: Number(e.target.value) })} />
-                    </div>
-                    <div>
-                      <Label>Unit Price ({currentShop?.currency_code})</Label>
-                      <Input type="number" step="0.01" value={formData.price} onChange={(e) => setFormData({ ...formData, price: Number(e.target.value) })} />
-                    </div>
-                    <div>
-                      <Label>Reorder Level</Label>
-                      <Input type="number" value={formData.reorderLevel} onChange={(e) => setFormData({ ...formData, reorderLevel: Number(e.target.value) })} />
-                    </div>
-                    <Button onClick={handleUpdateInventory} className="w-full">Update Inventory</Button>
-                  </div>
-                </DialogContent>
-              </Dialog>
-            </>
-          )}
-        </>
+                  </DialogContent>
+                </Dialog>
+              </>
+            )}
+          </TabsContent>
+
+          <TabsContent value="suggestions" className="mt-4">
+            <InventorySuggestions />
+          </TabsContent>
+        </Tabs>
       )}
     </div>
   );
