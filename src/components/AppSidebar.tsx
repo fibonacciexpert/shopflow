@@ -1,6 +1,8 @@
-import { Home, Package, ShoppingCart, Users, Store, Settings, LogOut, BarChart3, Package2 } from "lucide-react";
+import { Home, Package, ShoppingCart, Users, Store, Settings, LogOut, BarChart3, Package2, User, ChevronUp } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
+import { useState, useEffect } from "react";
+import { supabase } from "@/integrations/supabase/client";
 import {
   Sidebar,
   SidebarContent,
@@ -15,11 +17,29 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Separator } from "@/components/ui/separator";
+import ChangePasswordDialog from "./ChangePasswordDialog";
 
 const AppSidebar = () => {
   const { open } = useSidebar();
   const location = useLocation();
-  const { userRole, signOut } = useAuth();
+  const { user, userRole, signOut } = useAuth();
+  const [profileData, setProfileData] = useState<{ full_name: string; phone: string } | null>(null);
+  
+  useEffect(() => {
+    if (user?.id) {
+      supabase
+        .from("profiles")
+        .select("full_name, phone")
+        .eq("id", user.id)
+        .single()
+        .then(({ data }) => {
+          if (data) setProfileData(data);
+        });
+    }
+  }, [user?.id]);
   
   const isActive = (path: string) => location.pathname === path;
   const getNavCls = ({ isActive }: { isActive: boolean }) =>
@@ -75,14 +95,66 @@ const AppSidebar = () => {
       </SidebarContent>
 
       <SidebarFooter className="border-t border-sidebar-border p-4">
-        <Button
-          variant="ghost"
-          className="w-full justify-start text-sidebar-foreground hover:bg-sidebar-accent"
-          onClick={signOut}
-        >
-          <LogOut className="h-5 w-5" />
-          {open && <span className="ml-2">Logout</span>}
-        </Button>
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button
+              variant="ghost"
+              className="w-full justify-between hover:bg-sidebar-accent"
+            >
+              <div className="flex items-center gap-2">
+                <Avatar className="h-8 w-8">
+                  <AvatarFallback className="bg-sidebar-primary text-sidebar-primary-foreground">
+                    {profileData?.full_name?.charAt(0)?.toUpperCase() || user?.email?.charAt(0)?.toUpperCase() || "U"}
+                  </AvatarFallback>
+                </Avatar>
+                {open && (
+                  <div className="flex flex-col items-start text-left">
+                    <span className="text-sm font-medium text-sidebar-foreground">
+                      {profileData?.full_name || user?.email?.split("@")[0] || "User"}
+                    </span>
+                    <span className="text-xs text-sidebar-foreground/60 capitalize">
+                      {userRole?.replace("_", " ")}
+                    </span>
+                  </div>
+                )}
+              </div>
+              {open && <ChevronUp className="h-4 w-4 text-sidebar-foreground/60" />}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-64 p-0" align="end" side="top">
+            <div className="p-4">
+              <div className="flex items-center gap-3 mb-3">
+                <Avatar className="h-12 w-12">
+                  <AvatarFallback className="bg-primary text-primary-foreground text-lg">
+                    {profileData?.full_name?.charAt(0)?.toUpperCase() || user?.email?.charAt(0)?.toUpperCase() || "U"}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="flex flex-col">
+                  <span className="font-medium">{profileData?.full_name || "User"}</span>
+                  <span className="text-sm text-muted-foreground">{user?.email}</span>
+                  <span className="text-xs text-muted-foreground capitalize mt-1">
+                    {userRole?.replace("_", " ")}
+                  </span>
+                </div>
+              </div>
+              
+              <Separator className="my-3" />
+              
+              <div className="space-y-2">
+                <ChangePasswordDialog />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full justify-start gap-2"
+                  onClick={signOut}
+                >
+                  <LogOut className="h-4 w-4" />
+                  Logout
+                </Button>
+              </div>
+            </div>
+          </PopoverContent>
+        </Popover>
       </SidebarFooter>
     </Sidebar>
   );
