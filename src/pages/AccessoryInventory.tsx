@@ -76,6 +76,7 @@ const AccessoryInventoryContent = () => {
   const { userRole, userShopId } = useAuth();
   const [shops, setShops] = useState<Shop[]>([]);
   const [selectedShop, setSelectedShop] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
   const [masterProducts, setMasterProducts] = useState<MasterProduct[]>([]);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [selectedProducts, setSelectedProducts] = useState<Set<string>>(new Set());
@@ -283,10 +284,16 @@ const AccessoryInventoryContent = () => {
   const availableProducts = masterProducts.filter(p => !enabledProductIds.has(p.id));
 
   const filteredInventory = inventory.filter(item => {
+    const matchesShop = selectedShop === "all" || item.shop_id === selectedShop;
     const matchesSearch = 
       item.item_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       item.barcode?.toLowerCase().includes(searchTerm.toLowerCase());
-    return matchesSearch;
+    const matchesStatus = 
+      statusFilter === "all" || 
+      (statusFilter === "out_of_stock" && item.stock_quantity === 0) ||
+      (statusFilter === "low_stock" && item.stock_quantity <= item.reorder_level && item.stock_quantity > 0) ||
+      (statusFilter === "in_stock" && item.stock_quantity > item.reorder_level);
+    return matchesShop && matchesSearch && matchesStatus;
   });
 
   const stats = {
@@ -310,30 +317,8 @@ const AccessoryInventoryContent = () => {
 
   return (
     <div className="space-y-4">
-      {(userRole === "admin" || userRole === "manager") && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Shop Selection</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Select value={selectedShop} onValueChange={setSelectedShop}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select a shop" />
-              </SelectTrigger>
-              <SelectContent>
-                {shops.map(shop => (
-                  <SelectItem key={shop.id} value={shop.id}>{shop.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </CardContent>
-        </Card>
-      )}
-
-      {selectedShop && (
-        <>
-          {/* Stats Dashboard */}
-          <div className="grid gap-4 md:grid-cols-5">
+      {/* Stats Dashboard */}
+      <div className="grid gap-4 md:grid-cols-5">
             <StatCard title="Total Items" value={stats.total} icon={Package} />
             <StatCard 
               title="Total Value" 
@@ -342,45 +327,82 @@ const AccessoryInventoryContent = () => {
             />
             <StatCard title="In Stock" value={stats.inStock} icon={CheckCircle} variant="success" />
             <StatCard title="Low Stock" value={stats.lowStock} icon={AlertTriangle} variant="warning" />
-            <StatCard title="Out of Stock" value={stats.outOfStock} icon={XCircle} variant="destructive" />
-          </div>
+          <StatCard title="Out of Stock" value={stats.outOfStock} icon={XCircle} variant="destructive" />
+        </div>
 
-          {/* Toolbar */}
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex flex-col md:flex-row gap-4">
-                <div className="relative flex-1">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Search by name or barcode..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="pl-10"
-                  />
-                </div>
-                <Dialog open={showEnableDialog} onOpenChange={setShowEnableDialog}>
-                  <DialogTrigger asChild>
-                    <Button>
-                      <Plus className="h-4 w-4 mr-2" />
-                      Enable Products
-                    </Button>
-                  </DialogTrigger>
-                </Dialog>
-                <Dialog open={showBulkImport} onOpenChange={setShowBulkImport}>
-                  <DialogTrigger asChild>
-                    <Button variant="outline">
-                      <Upload className="h-4 w-4 mr-2" />
-                      Bulk Import
-                    </Button>
-                  </DialogTrigger>
-                </Dialog>
-                <Button variant="outline" onClick={handleExportCSV}>
-                  <FileDown className="h-4 w-4 mr-2" />
-                  Export CSV
-                </Button>
+        {/* Filters */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Filters</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid gap-4 md:grid-cols-3">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search by name or barcode..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-10"
+                />
               </div>
-            </CardContent>
-          </Card>
+              {(userRole === "admin" || userRole === "manager") && (
+                <Select value={selectedShop} onValueChange={setSelectedShop}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="All Shops" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Shops</SelectItem>
+                    {shops.map((shop) => (
+                      <SelectItem key={shop.id} value={shop.id}>
+                        {shop.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger>
+                  <SelectValue placeholder="All Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Status</SelectItem>
+                  <SelectItem value="in_stock">In Stock</SelectItem>
+                  <SelectItem value="low_stock">Low Stock</SelectItem>
+                  <SelectItem value="out_of_stock">Out of Stock</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Actions */}
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex flex-wrap gap-2">
+              <Dialog open={showEnableDialog} onOpenChange={setShowEnableDialog}>
+                <DialogTrigger asChild>
+                  <Button>
+                    <Plus className="h-4 w-4 mr-2" />
+                    Enable Products
+                  </Button>
+                </DialogTrigger>
+              </Dialog>
+              <Dialog open={showBulkImport} onOpenChange={setShowBulkImport}>
+                <DialogTrigger asChild>
+                  <Button variant="outline">
+                    <Upload className="h-4 w-4 mr-2" />
+                    Bulk Import
+                  </Button>
+                </DialogTrigger>
+              </Dialog>
+              <Button variant="outline" onClick={handleExportCSV}>
+                <FileDown className="h-4 w-4 mr-2" />
+                Export CSV
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
 
           {/* Inventory Table */}
           <Card>
@@ -533,10 +555,8 @@ const AccessoryInventoryContent = () => {
               </div>
             </DialogContent>
           </Dialog>
-        </>
-      )}
-    </div>
-  );
-};
+        </div>
+      );
+    };
 
 export default AccessoryInventoryContent;
