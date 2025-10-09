@@ -75,7 +75,7 @@ const StatCard = ({ title, value, icon: Icon, variant = "default" }: StatCardPro
 const AccessoryInventoryContent = () => {
   const { userRole, userShopId } = useAuth();
   const [shops, setShops] = useState<Shop[]>([]);
-  const [selectedShop, setSelectedShop] = useState<string>("");
+  const [selectedShop, setSelectedShop] = useState<string>("all");
   const [masterProducts, setMasterProducts] = useState<MasterProduct[]>([]);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [selectedProducts, setSelectedProducts] = useState<Set<string>>(new Set());
@@ -93,10 +93,8 @@ const AccessoryInventoryContent = () => {
   }, [userRole, userShopId]);
 
   useEffect(() => {
-    if (selectedShop) {
-      fetchInventory();
-    }
-  }, [selectedShop]);
+    fetchInventory();
+  }, []);
 
   const fetchShops = async () => {
     if (userRole === "admin" || userRole === "manager") {
@@ -105,7 +103,6 @@ const AccessoryInventoryContent = () => {
     } else if ((userRole === "shop_manager" || userRole === "agent") && userShopId) {
       const { data } = await supabase.from("shops").select("*").eq("id", userShopId);
       setShops(data || []);
-      if (data && data.length > 0) setSelectedShop(data[0].id);
     }
     setLoading(false);
   };
@@ -120,13 +117,30 @@ const AccessoryInventoryContent = () => {
   };
 
   const fetchInventory = async () => {
-    if (!selectedShop) return;
-    const { data } = await supabase
-      .from("inventory")
-      .select("*")
-      .eq("shop_id", selectedShop)
-      .eq("product_type", "accessory");
-    setInventory(data || []);
+    try {
+      setLoading(true);
+      let query = supabase
+        .from("inventory")
+        .select("*")
+        .eq("product_type", "accessory");
+
+      // For shop managers/agents, always filter by their shop
+      if (userRole === 'shop_manager' || userRole === 'agent') {
+        if (userShopId) {
+          query = query.eq("shop_id", userShopId);
+        }
+      }
+
+      const { data, error } = await query.order("item_name");
+
+      if (error) throw error;
+      setInventory(data || []);
+    } catch (error) {
+      console.error("Error fetching inventory:", error);
+      toast({ title: "Failed to load accessories", variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleEnableProducts = async () => {
