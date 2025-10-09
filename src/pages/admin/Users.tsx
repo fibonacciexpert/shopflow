@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Search, Edit, Shield, Copy, Key, Eye, EyeOff } from "lucide-react";
+import { Plus, Search, Edit, Shield, Copy, Key, Eye, EyeOff, Ban, CheckCircle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -28,6 +28,8 @@ const Users = () => {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState<User | null>(null);
   const [newUser, setNewUser] = useState({ email: "", full_name: "", phone: "", role: "agent", shop_id: "none", password: "" });
   const [showPassword, setShowPassword] = useState(false);
   const [shops, setShops] = useState<any[]>([]);
@@ -187,6 +189,51 @@ const Users = () => {
       case "manager": return "bg-primary text-primary-foreground";
       case "shop_manager": return "bg-secondary text-secondary-foreground";
       default: return "bg-muted text-muted-foreground";
+    }
+  };
+
+  const openEditDialog = (user: User) => {
+    setEditingUser(user);
+    setEditDialogOpen(true);
+  };
+
+  const handleUpdateUser = async () => {
+    if (!editingUser) return;
+
+    try {
+      // Update profile
+      const { error: profileError } = await supabase
+        .from("profiles")
+        .update({
+          full_name: editingUser.full_name,
+          phone: editingUser.phone,
+          shop_id: editingUser.shop_id || null,
+          status: editingUser.status,
+        })
+        .eq("id", editingUser.id);
+
+      if (profileError) throw profileError;
+
+      // Update role if changed
+      if (editingUser.role) {
+        const { error: roleError } = await supabase
+          .from("user_roles")
+          .update({ role: editingUser.role as any })
+          .eq("user_id", editingUser.id);
+
+        if (roleError) throw roleError;
+      }
+
+      toast({ title: "Success", description: "User updated successfully" });
+      setEditDialogOpen(false);
+      setEditingUser(null);
+      fetchUsers();
+    } catch (error: any) {
+      toast({ 
+        title: "Error", 
+        description: error.message || "Failed to update user", 
+        variant: "destructive" 
+      });
     }
   };
 
@@ -365,7 +412,7 @@ const Users = () => {
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">
-                      <Button variant="ghost" size="sm">
+                      <Button variant="ghost" size="sm" onClick={() => openEditDialog(user)}>
                         <Edit className="h-4 w-4" />
                       </Button>
                     </TableCell>
@@ -376,6 +423,92 @@ const Users = () => {
           )}
         </CardContent>
       </Card>
+
+      {/* Edit User Dialog */}
+      <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit User</DialogTitle>
+            <DialogDescription>Update user information and permissions</DialogDescription>
+          </DialogHeader>
+          {editingUser && (
+            <div className="space-y-4">
+              <div>
+                <Label>Full Name</Label>
+                <Input
+                  value={editingUser.full_name}
+                  onChange={(e) => setEditingUser({ ...editingUser, full_name: e.target.value })}
+                  placeholder="John Doe"
+                />
+              </div>
+              <div>
+                <Label>Phone</Label>
+                <Input
+                  value={editingUser.phone || ""}
+                  onChange={(e) => setEditingUser({ ...editingUser, phone: e.target.value })}
+                  placeholder="+254700000000"
+                />
+              </div>
+              <div>
+                <Label>Role</Label>
+                <Select 
+                  value={editingUser.role || "agent"} 
+                  onValueChange={(v) => setEditingUser({ ...editingUser, role: v as any })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {userRole === 'admin' && <SelectItem value="admin">Admin</SelectItem>}
+                    {(userRole === 'admin' || userRole === 'manager') && (
+                      <SelectItem value="manager">Manager</SelectItem>
+                    )}
+                    <SelectItem value="shop_manager">Shop Manager</SelectItem>
+                    <SelectItem value="agent">Agent</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>Assign to Shop</Label>
+                <Select 
+                  value={editingUser.shop_id || "none"} 
+                  onValueChange={(v) => setEditingUser({ ...editingUser, shop_id: v === "none" ? null : v })}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select shop" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">No shop</SelectItem>
+                    {shops.map((shop) => (
+                      <SelectItem key={shop.id} value={shop.id}>
+                        {shop.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>Status</Label>
+                <Select 
+                  value={editingUser.status} 
+                  onValueChange={(v) => setEditingUser({ ...editingUser, status: v })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="inactive">Inactive</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <Button onClick={handleUpdateUser} className="w-full">
+                Update User
+              </Button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
