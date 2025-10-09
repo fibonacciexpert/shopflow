@@ -1,0 +1,528 @@
+import { useEffect, useState } from "react";
+import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/integrations/supabase/client";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Badge } from "@/components/ui/badge";
+import { toast } from "@/hooks/use-toast";
+import { Plus, Edit, Package, Upload, FileDown, DollarSign, CheckCircle, AlertTriangle, XCircle, Search } from "lucide-react";
+import { formatCurrency } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
+
+interface Shop {
+  id: string;
+  name: string;
+  currency_code: string;
+}
+
+interface MasterProduct {
+  id: string;
+  name: string;
+  description: string | null;
+  product_type: string;
+  suggested_price: number | null;
+  requires_barcode: boolean;
+  category_id: string | null;
+}
+
+interface InventoryItem {
+  id: string;
+  item_name: string;
+  stock_quantity: number;
+  unit_price: number;
+  barcode: string | null;
+  master_product_id: string | null;
+  reorder_level: number;
+  shop_id: string;
+}
+
+interface StatCardProps {
+  title: string;
+  value: string | number;
+  icon: React.ElementType;
+  variant?: "default" | "success" | "warning" | "destructive";
+}
+
+const StatCard = ({ title, value, icon: Icon, variant = "default" }: StatCardProps) => {
+  const variantStyles = {
+    default: "text-primary",
+    success: "text-green-600",
+    warning: "text-yellow-600",
+    destructive: "text-red-600"
+  };
+
+  return (
+    <Card>
+      <CardContent className="pt-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-sm font-medium text-muted-foreground">{title}</p>
+            <p className="text-2xl font-bold">{value}</p>
+          </div>
+          <Icon className={`h-8 w-8 ${variantStyles[variant]}`} />
+        </div>
+      </CardContent>
+    </Card>
+  );
+};
+
+const AccessoryInventoryContent = () => {
+  const { userRole, userShopId } = useAuth();
+  const [shops, setShops] = useState<Shop[]>([]);
+  const [selectedShop, setSelectedShop] = useState<string>("");
+  const [masterProducts, setMasterProducts] = useState<MasterProduct[]>([]);
+  const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [selectedProducts, setSelectedProducts] = useState<Set<string>>(new Set());
+  const [searchTerm, setSearchTerm] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [showEnableDialog, setShowEnableDialog] = useState(false);
+  const [showEditDialog, setShowEditDialog] = useState(false);
+  const [showBulkImport, setShowBulkImport] = useState(false);
+  const [editingItem, setEditingItem] = useState<InventoryItem | null>(null);
+  const [formData, setFormData] = useState({ barcode: "", stock: 0, price: 0, reorderLevel: 10 });
+
+  useEffect(() => {
+    fetchShops();
+    fetchMasterProducts();
+  }, [userRole, userShopId]);
+
+  useEffect(() => {
+    if (selectedShop) {
+      fetchInventory();
+    }
+  }, [selectedShop]);
+
+  const fetchShops = async () => {
+    if (userRole === "admin" || userRole === "manager") {
+      const { data } = await supabase.from("shops").select("*");
+      setShops(data || []);
+    } else if ((userRole === "shop_manager" || userRole === "agent") && userShopId) {
+      const { data } = await supabase.from("shops").select("*").eq("id", userShopId);
+      setShops(data || []);
+      if (data && data.length > 0) setSelectedShop(data[0].id);
+    }
+    setLoading(false);
+  };
+
+  const fetchMasterProducts = async () => {
+    const { data } = await supabase
+      .from("product_master_catalog")
+      .select("*")
+      .eq("status", "active")
+      .eq("product_type", "accessory");
+    setMasterProducts(data || []);
+  };
+
+  const fetchInventory = async () => {
+    if (!selectedShop) return;
+    const { data } = await supabase
+      .from("inventory")
+      .select("*")
+      .eq("shop_id", selectedShop)
+      .eq("product_type", "accessory");
+    setInventory(data || []);
+  };
+
+  const handleEnableProducts = async () => {
+    if (selectedProducts.size === 0) {
+      toast({ title: "No products selected", variant: "destructive" });
+      return;
+    }
+
+    const shop = shops.find(s => s.id === selectedShop);
+    const insertData = Array.from(selectedProducts).map(productId => {
+      const product = masterProducts.find(p => p.id === productId);
+      return {
+        shop_id: selectedShop,
+        master_product_id: productId,
+        item_name: product?.name || "",
+        unit_price: product?.suggested_price || 0,
+        stock_quantity: 0,
+        product_type: "accessory" as const,
+        has_barcode: product?.requires_barcode,
+        category_id: product?.category_id,
+      };
+    });
+
+    const { error } = await supabase.from("inventory").insert(insertData);
+    if (error) {
+      toast({ title: "Error enabling products", description: error.message, variant: "destructive" });
+    } else {
+      toast({ title: "Products enabled successfully" });
+      setSelectedProducts(new Set());
+      setShowEnableDialog(false);
+      fetchInventory();
+    }
+  };
+
+  const handleUpdateInventory = async () => {
+    if (!editingItem) return;
+
+    const { error } = await supabase
+      .from("inventory")
+      .update({
+        barcode: formData.barcode || null,
+        stock_quantity: formData.stock,
+        unit_price: formData.price,
+        reorder_level: formData.reorderLevel,
+      })
+      .eq("id", editingItem.id);
+
+    if (error) {
+      toast({ title: "Error updating inventory", description: error.message, variant: "destructive" });
+    } else {
+      toast({ title: "Inventory updated" });
+      setShowEditDialog(false);
+      setEditingItem(null);
+      fetchInventory();
+    }
+  };
+
+  const openEditDialog = (item: InventoryItem) => {
+    setEditingItem(item);
+    setFormData({
+      barcode: item.barcode || "",
+      stock: item.stock_quantity,
+      price: Number(item.unit_price),
+      reorderLevel: item.reorder_level,
+    });
+    setShowEditDialog(true);
+  };
+
+  const handleBulkImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !selectedShop) return;
+
+    const text = await file.text();
+    const lines = text.split('\n').filter(line => line.trim());
+    const headers = lines[0].split(',').map(h => h.trim());
+    
+    const imports = lines.slice(1).map(line => {
+      const values = line.split(',').map(v => v.trim());
+      const item: any = { shop_id: selectedShop, product_type: "accessory" };
+      headers.forEach((header, i) => {
+        if (header === 'item_name') item.item_name = values[i];
+        if (header === 'barcode') item.barcode = values[i];
+        if (header === 'stock_quantity') item.stock_quantity = parseInt(values[i]) || 0;
+        if (header === 'unit_price') item.unit_price = parseFloat(values[i]) || 0;
+        if (header === 'reorder_level') item.reorder_level = parseInt(values[i]) || 10;
+      });
+      return item;
+    });
+
+    const { error } = await supabase.from("inventory").insert(imports);
+    if (error) {
+      toast({ title: "Import failed", description: error.message, variant: "destructive" });
+    } else {
+      toast({ title: `Successfully imported ${imports.length} items` });
+      setShowBulkImport(false);
+      fetchInventory();
+    }
+  };
+
+  const handleExportCSV = () => {
+    if (filteredInventory.length === 0) {
+      toast({ title: "No data to export", variant: "destructive" });
+      return;
+    }
+
+    const headers = ['item_name', 'barcode', 'stock_quantity', 'unit_price', 'reorder_level'];
+    const csv = [
+      headers.join(','),
+      ...filteredInventory.map(item => 
+        `${item.item_name},${item.barcode || ''},${item.stock_quantity},${item.unit_price},${item.reorder_level}`
+      )
+    ].join('\n');
+
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `accessories-inventory-${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast({ title: "Inventory exported successfully" });
+  };
+
+  const getStockStatus = (current: number, reorder: number) => {
+    if (current === 0) return "Out of Stock";
+    if (current <= reorder * 0.5) return "Critical";
+    if (current <= reorder) return "Low Stock";
+    return "In Stock";
+  };
+
+  const getStockBadgeVariant = (current: number, reorder: number): "default" | "secondary" | "destructive" | "outline" => {
+    if (current === 0) return "destructive";
+    if (current <= reorder * 0.5) return "destructive";
+    if (current <= reorder) return "secondary";
+    return "default";
+  };
+
+  const currentShop = shops.find(s => s.id === selectedShop);
+  const enabledProductIds = new Set(inventory.map(i => i.master_product_id));
+  const availableProducts = masterProducts.filter(p => !enabledProductIds.has(p.id));
+
+  const filteredInventory = inventory.filter(item => {
+    const matchesSearch = 
+      item.item_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      item.barcode?.toLowerCase().includes(searchTerm.toLowerCase());
+    return matchesSearch;
+  });
+
+  const stats = {
+    total: inventory.length,
+    totalValue: inventory.reduce((sum, item) => sum + (item.stock_quantity * Number(item.unit_price)), 0),
+    inStock: inventory.filter(a => a.stock_quantity > a.reorder_level).length,
+    lowStock: inventory.filter(a => a.stock_quantity <= a.reorder_level && a.stock_quantity > 0).length,
+    outOfStock: inventory.filter(a => a.stock_quantity === 0).length,
+  };
+
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-32 w-full" />
+        <div className="grid gap-4 md:grid-cols-5">
+          {[...Array(5)].map((_, i) => <Skeleton key={i} className="h-24" />)}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {(userRole === "admin" || userRole === "manager") && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Shop Selection</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Select value={selectedShop} onValueChange={setSelectedShop}>
+              <SelectTrigger>
+                <SelectValue placeholder="Select a shop" />
+              </SelectTrigger>
+              <SelectContent>
+                {shops.map(shop => (
+                  <SelectItem key={shop.id} value={shop.id}>{shop.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </CardContent>
+        </Card>
+      )}
+
+      {selectedShop && (
+        <>
+          {/* Stats Dashboard */}
+          <div className="grid gap-4 md:grid-cols-5">
+            <StatCard title="Total Items" value={stats.total} icon={Package} />
+            <StatCard 
+              title="Total Value" 
+              value={formatCurrency(stats.totalValue, currentShop?.currency_code)} 
+              icon={DollarSign} 
+            />
+            <StatCard title="In Stock" value={stats.inStock} icon={CheckCircle} variant="success" />
+            <StatCard title="Low Stock" value={stats.lowStock} icon={AlertTriangle} variant="warning" />
+            <StatCard title="Out of Stock" value={stats.outOfStock} icon={XCircle} variant="destructive" />
+          </div>
+
+          {/* Toolbar */}
+          <Card>
+            <CardContent className="pt-6">
+              <div className="flex flex-col md:flex-row gap-4">
+                <div className="relative flex-1">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    placeholder="Search by name or barcode..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="pl-10"
+                  />
+                </div>
+                <Dialog open={showEnableDialog} onOpenChange={setShowEnableDialog}>
+                  <DialogTrigger asChild>
+                    <Button>
+                      <Plus className="h-4 w-4 mr-2" />
+                      Enable Products
+                    </Button>
+                  </DialogTrigger>
+                </Dialog>
+                <Dialog open={showBulkImport} onOpenChange={setShowBulkImport}>
+                  <DialogTrigger asChild>
+                    <Button variant="outline">
+                      <Upload className="h-4 w-4 mr-2" />
+                      Bulk Import
+                    </Button>
+                  </DialogTrigger>
+                </Dialog>
+                <Button variant="outline" onClick={handleExportCSV}>
+                  <FileDown className="h-4 w-4 mr-2" />
+                  Export CSV
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Inventory Table */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Accessory Inventory</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {filteredInventory.length === 0 ? (
+                <div className="flex flex-col items-center justify-center p-8 text-center">
+                  <Package className="h-12 w-12 text-muted-foreground mb-2" />
+                  <p className="text-muted-foreground">
+                    {inventory.length === 0 ? "No products enabled yet" : "No items match your search"}
+                  </p>
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Product</TableHead>
+                      <TableHead>Barcode</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Stock</TableHead>
+                      <TableHead className="text-right">Price</TableHead>
+                      <TableHead className="text-right">Reorder Level</TableHead>
+                      <TableHead></TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredInventory.map(item => (
+                      <TableRow key={item.id}>
+                        <TableCell className="font-medium">{item.item_name}</TableCell>
+                        <TableCell>{item.barcode || "-"}</TableCell>
+                        <TableCell>
+                          <Badge variant={getStockBadgeVariant(item.stock_quantity, item.reorder_level)}>
+                            {getStockStatus(item.stock_quantity, item.reorder_level)}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right">{item.stock_quantity}</TableCell>
+                        <TableCell className="text-right">
+                          {formatCurrency(Number(item.unit_price), currentShop?.currency_code)}
+                        </TableCell>
+                        <TableCell className="text-right">{item.reorder_level}</TableCell>
+                        <TableCell>
+                          <Button variant="ghost" size="sm" onClick={() => openEditDialog(item)}>
+                            <Edit className="h-4 w-4" />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Enable Products Dialog */}
+          <Dialog open={showEnableDialog} onOpenChange={setShowEnableDialog}>
+            <DialogContent className="max-w-2xl">
+              <DialogHeader>
+                <DialogTitle>Enable Products for {currentShop?.name}</DialogTitle>
+              </DialogHeader>
+              <div className="max-h-[400px] overflow-y-auto">
+                {availableProducts.length === 0 ? (
+                  <p className="text-muted-foreground text-center py-4">All products are already enabled</p>
+                ) : (
+                  availableProducts.map(product => (
+                    <div key={product.id} className="flex items-center space-x-2 py-2 border-b">
+                      <Checkbox
+                        checked={selectedProducts.has(product.id)}
+                        onCheckedChange={(checked) => {
+                          const newSet = new Set(selectedProducts);
+                          if (checked) newSet.add(product.id);
+                          else newSet.delete(product.id);
+                          setSelectedProducts(newSet);
+                        }}
+                      />
+                      <div className="flex-1">
+                        <p className="font-medium">{product.name}</p>
+                        <p className="text-sm text-muted-foreground">{product.description}</p>
+                        <p className="text-sm">
+                          Suggested: {formatCurrency(product.suggested_price || 0, currentShop?.currency_code)}
+                        </p>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+              <Button onClick={handleEnableProducts} disabled={selectedProducts.size === 0}>
+                Enable {selectedProducts.size} Product(s)
+              </Button>
+            </DialogContent>
+          </Dialog>
+
+          {/* Edit Dialog */}
+          <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Edit {editingItem?.item_name}</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4">
+                <div>
+                  <Label>Barcode</Label>
+                  <Input 
+                    value={formData.barcode} 
+                    onChange={(e) => setFormData({ ...formData, barcode: e.target.value })} 
+                    placeholder="Enter barcode" 
+                  />
+                </div>
+                <div>
+                  <Label>Stock Quantity</Label>
+                  <Input 
+                    type="number" 
+                    value={formData.stock} 
+                    onChange={(e) => setFormData({ ...formData, stock: Number(e.target.value) })} 
+                  />
+                </div>
+                <div>
+                  <Label>Unit Price ({currentShop?.currency_code})</Label>
+                  <Input 
+                    type="number" 
+                    step="0.01" 
+                    value={formData.price} 
+                    onChange={(e) => setFormData({ ...formData, price: Number(e.target.value) })} 
+                  />
+                </div>
+                <div>
+                  <Label>Reorder Level</Label>
+                  <Input 
+                    type="number" 
+                    value={formData.reorderLevel} 
+                    onChange={(e) => setFormData({ ...formData, reorderLevel: Number(e.target.value) })} 
+                  />
+                </div>
+                <Button onClick={handleUpdateInventory} className="w-full">Update Inventory</Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+
+          {/* Bulk Import Dialog */}
+          <Dialog open={showBulkImport} onOpenChange={setShowBulkImport}>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Bulk Import Accessories</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4">
+                <p className="text-sm text-muted-foreground">
+                  Upload a CSV file with columns: item_name, barcode, stock_quantity, unit_price, reorder_level
+                </p>
+                <Input type="file" accept=".csv" onChange={handleBulkImport} />
+              </div>
+            </DialogContent>
+          </Dialog>
+        </>
+      )}
+    </div>
+  );
+};
+
+export default AccessoryInventoryContent;
