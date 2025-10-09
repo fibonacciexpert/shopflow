@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { LowStockAlerts } from "@/components/LowStockAlerts";
 import { InventorySuggestions } from "@/components/InventorySuggestions";
 import PhoneInventoryContent from "./PhoneInventory";
 import SimInventoryContent from "./SimInventory";
@@ -15,12 +14,10 @@ const Inventory = () => {
         <div>
           <h1 className="text-3xl font-bold">Inventory</h1>
           <p className="text-muted-foreground">Manage stock levels, enable products, and review inventory suggestions</p>
-        </div>
       </div>
+    </div>
 
-      <LowStockAlerts />
-
-      {loading ? (
+    {loading ? (
         <div className="flex justify-center p-8">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
         </div>
