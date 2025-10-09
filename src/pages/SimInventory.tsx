@@ -161,7 +161,6 @@ const SimInventoryContent = () => {
             </DialogContent>
           </Dialog>
         </div>
-      </div>
 
       {/* Stats Dashboard */}
       <div className="grid gap-4 md:grid-cols-5">
