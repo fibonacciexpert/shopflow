@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Search, Package } from "lucide-react";
+import { Plus, Search, Package, Pencil, Ban, CheckCircle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -18,6 +18,7 @@ interface Product {
   name: string;
   description: string | null;
   product_type: string;
+  category_id?: string | null;
   requires_barcode: boolean;
   requires_serial_tracking: boolean;
   suggested_price: number | null;
@@ -31,6 +32,8 @@ const Products = () => {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [newProduct, setNewProduct] = useState({
     name: "",
     description: "",
@@ -106,6 +109,58 @@ const Products = () => {
       });
       fetchProducts();
     }
+  };
+
+  const handleEditProduct = async () => {
+    if (!editingProduct?.name) {
+      toast({ title: "Error", description: "Product name is required", variant: "destructive" });
+      return;
+    }
+
+    const { error } = await supabase
+      .from("product_master_catalog")
+      .update({
+        name: editingProduct.name,
+        description: editingProduct.description || null,
+        category_id: editingProduct.category_id || null,
+        product_type: editingProduct.product_type as "accessory" | "phone" | "sim_card",
+        requires_barcode: editingProduct.requires_barcode,
+        requires_serial_tracking: editingProduct.requires_serial_tracking,
+        suggested_price: editingProduct.suggested_price,
+      })
+      .eq("id", editingProduct.id);
+
+    if (error) {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    } else {
+      toast({ title: "Success", description: "Product updated successfully" });
+      setEditDialogOpen(false);
+      setEditingProduct(null);
+      fetchProducts();
+    }
+  };
+
+  const handleToggleStatus = async (product: Product) => {
+    const newStatus = product.status === "active" ? "inactive" : "active";
+    const { error } = await supabase
+      .from("product_master_catalog")
+      .update({ status: newStatus })
+      .eq("id", product.id);
+
+    if (error) {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    } else {
+      toast({
+        title: "Success",
+        description: `Product ${newStatus === "active" ? "activated" : "deactivated"} successfully`,
+      });
+      fetchProducts();
+    }
+  };
+
+  const openEditDialog = (product: Product) => {
+    setEditingProduct(product);
+    setEditDialogOpen(true);
   };
 
   const filteredProducts = products.filter(
@@ -256,6 +311,7 @@ const Products = () => {
                   <TableHead>Suggested Price</TableHead>
                   <TableHead>Barcode</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -286,6 +342,28 @@ const Products = () => {
                         {product.status}
                       </Badge>
                     </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openEditDialog(product)}
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleToggleStatus(product)}
+                        >
+                          {product.status === "active" ? (
+                            <Ban className="h-4 w-4 text-destructive" />
+                          ) : (
+                            <CheckCircle className="h-4 w-4 text-green-600" />
+                          )}
+                        </Button>
+                      </div>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -293,6 +371,126 @@ const Products = () => {
           )}
         </CardContent>
       </Card>
+
+      {/* Edit Product Dialog */}
+      <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Edit Product</DialogTitle>
+            <DialogDescription>Update product details</DialogDescription>
+          </DialogHeader>
+          {editingProduct && (
+            <div className="space-y-4 max-h-[60vh] overflow-y-auto">
+              <div>
+                <Label>Product Name</Label>
+                <Input
+                  value={editingProduct.name}
+                  onChange={(e) =>
+                    setEditingProduct({ ...editingProduct, name: e.target.value })
+                  }
+                  placeholder="Samsung USB Cable"
+                />
+              </div>
+              <div>
+                <Label>Description</Label>
+                <Textarea
+                  value={editingProduct.description || ""}
+                  onChange={(e) =>
+                    setEditingProduct({ ...editingProduct, description: e.target.value })
+                  }
+                  placeholder="Product description..."
+                  rows={3}
+                />
+              </div>
+              <div>
+                <Label>Category</Label>
+                <Select
+                  value={editingProduct.category_id || "none"}
+                  onValueChange={(v) =>
+                    setEditingProduct({ ...editingProduct, category_id: v === "none" ? null : v })
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select category" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">No category</SelectItem>
+                    {categories.map((cat) => (
+                      <SelectItem key={cat.id} value={cat.id}>
+                        {cat.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>Product Type</Label>
+                <Select
+                  value={editingProduct.product_type}
+                  onValueChange={(v: any) =>
+                    setEditingProduct({ ...editingProduct, product_type: v })
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="accessory">Accessory</SelectItem>
+                    <SelectItem value="sim_card">SIM Card</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>Suggested Price (Optional)</Label>
+                <Input
+                  type="number"
+                  value={editingProduct.suggested_price || ""}
+                  onChange={(e) =>
+                    setEditingProduct({
+                      ...editingProduct,
+                      suggested_price: e.target.value ? parseFloat(e.target.value) : null,
+                    })
+                  }
+                  placeholder="100"
+                />
+              </div>
+              <div className="flex items-center space-x-2">
+                <Checkbox
+                  id="edit-barcode"
+                  checked={editingProduct.requires_barcode}
+                  onCheckedChange={(checked) =>
+                    setEditingProduct({
+                      ...editingProduct,
+                      requires_barcode: checked as boolean,
+                    })
+                  }
+                />
+                <Label htmlFor="edit-barcode" className="cursor-pointer">
+                  Requires Barcode
+                </Label>
+              </div>
+              <div className="flex items-center space-x-2">
+                <Checkbox
+                  id="edit-serial"
+                  checked={editingProduct.requires_serial_tracking}
+                  onCheckedChange={(checked) =>
+                    setEditingProduct({
+                      ...editingProduct,
+                      requires_serial_tracking: checked as boolean,
+                    })
+                  }
+                />
+                <Label htmlFor="edit-serial" className="cursor-pointer">
+                  Requires Serial Tracking (e.g., SIM cards)
+                </Label>
+              </div>
+              <Button onClick={handleEditProduct} className="w-full">
+                Update Product
+              </Button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
