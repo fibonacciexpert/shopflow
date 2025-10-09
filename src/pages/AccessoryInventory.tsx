@@ -145,8 +145,20 @@ const AccessoryInventoryContent = () => {
   };
 
   const handleEnableProducts = async () => {
+    // Role check
+    if (!["admin", "manager", "shop_manager"].includes(userRole || "")) {
+      toast({ title: "Access denied", description: "You don't have permission to enable products", variant: "destructive" });
+      return;
+    }
+
     if (selectedProducts.size === 0) {
       toast({ title: "No products selected", variant: "destructive" });
+      return;
+    }
+
+    // Shop validation for shop managers
+    if (userRole === "shop_manager" && selectedShop !== userShopId) {
+      toast({ title: "Access denied", description: "You can only enable products for your own shop", variant: "destructive" });
       return;
     }
 
@@ -211,8 +223,20 @@ const AccessoryInventoryContent = () => {
   };
 
   const handleBulkImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    // Role check
+    if (!["admin", "manager", "shop_manager"].includes(userRole || "")) {
+      toast({ title: "Access denied", description: "You don't have permission to import inventory", variant: "destructive" });
+      return;
+    }
+
     const file = e.target.files?.[0];
     if (!file || !selectedShop) return;
+
+    // Shop validation for shop managers
+    if (userRole === "shop_manager" && selectedShop !== userShopId) {
+      toast({ title: "Access denied", description: "You can only import to your own shop", variant: "destructive" });
+      return;
+    }
 
     const text = await file.text();
     const lines = text.split('\n').filter(line => line.trim());
@@ -380,26 +404,32 @@ const AccessoryInventoryContent = () => {
         <Card>
           <CardContent className="pt-6">
             <div className="flex flex-wrap gap-2">
-              <Dialog open={showEnableDialog} onOpenChange={setShowEnableDialog}>
-                <DialogTrigger asChild>
-                  <Button>
-                    <Plus className="h-4 w-4 mr-2" />
-                    Enable Products
-                  </Button>
-                </DialogTrigger>
-              </Dialog>
-              <Dialog open={showBulkImport} onOpenChange={setShowBulkImport}>
-                <DialogTrigger asChild>
-                  <Button variant="outline">
-                    <Upload className="h-4 w-4 mr-2" />
-                    Bulk Import
-                  </Button>
-                </DialogTrigger>
-              </Dialog>
-              <Button variant="outline" onClick={handleExportCSV}>
-                <FileDown className="h-4 w-4 mr-2" />
-                Export CSV
-              </Button>
+              {["admin", "manager", "shop_manager"].includes(userRole || "") && (
+                <>
+                  <Dialog open={showEnableDialog} onOpenChange={setShowEnableDialog}>
+                    <DialogTrigger asChild>
+                      <Button>
+                        <Plus className="h-4 w-4 mr-2" />
+                        Enable Products
+                      </Button>
+                    </DialogTrigger>
+                  </Dialog>
+                  <Dialog open={showBulkImport} onOpenChange={setShowBulkImport}>
+                    <DialogTrigger asChild>
+                      <Button variant="outline">
+                        <Upload className="h-4 w-4 mr-2" />
+                        Bulk Import
+                      </Button>
+                    </DialogTrigger>
+                  </Dialog>
+                </>
+              )}
+              {["admin", "manager"].includes(userRole || "") && (
+                <Button variant="outline" onClick={handleExportCSV}>
+                  <FileDown className="h-4 w-4 mr-2" />
+                  Export CSV
+                </Button>
+              )}
             </div>
           </CardContent>
         </Card>

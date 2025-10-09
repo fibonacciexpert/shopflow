@@ -94,6 +94,12 @@ const SimInventoryContent = () => {
   };
 
   const handleBulkImport = async () => {
+    // Role check
+    if (!["admin", "manager", "shop_manager"].includes(userRole || "")) {
+      toast.error("Access denied: You don't have permission to import SIM cards");
+      return;
+    }
+
     if (!csvFile) {
       toast.error("Please select a CSV file");
       return;
@@ -110,6 +116,15 @@ const SimInventoryContent = () => {
           const [barcode, iccid, batch_number, expiry_date, shop_id] = row.split(",").map((s) => s.trim());
           return { barcode, iccid, batch_number, expiry_date: expiry_date || null, shop_id, status: "in_stock" };
         });
+
+      // Shop validation for shop managers
+      if (userRole === "shop_manager") {
+        const invalidShops = simData.filter(s => s.shop_id !== userShopId);
+        if (invalidShops.length > 0) {
+          toast.error("Access denied: You can only import SIM cards to your own shop");
+          return;
+        }
+      }
 
       const { error } = await supabase.from("sim_cards").insert(simData);
       
@@ -140,7 +155,8 @@ const SimInventoryContent = () => {
   return (
     <div className="space-y-6">
       <div className="flex justify-end">
-        <Dialog open={showBulkImport} onOpenChange={setShowBulkImport}>
+        {["admin", "manager", "shop_manager"].includes(userRole || "") && (
+          <Dialog open={showBulkImport} onOpenChange={setShowBulkImport}>
             <DialogTrigger asChild>
               <Button variant="outline">
                 <Upload className="h-4 w-4 mr-2" />
@@ -160,7 +176,8 @@ const SimInventoryContent = () => {
               </div>
             </DialogContent>
           </Dialog>
-        </div>
+        )}
+      </div>
 
       {/* Stats Dashboard */}
       <div className="grid gap-4 md:grid-cols-5">
