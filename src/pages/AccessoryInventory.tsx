@@ -80,6 +80,7 @@ const AccessoryInventoryContent = () => {
   const [masterProducts, setMasterProducts] = useState<MasterProduct[]>([]);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [selectedProducts, setSelectedProducts] = useState<Set<string>>(new Set());
+  const [selectedShopsForEnable, setSelectedShopsForEnable] = useState<Set<string>>(new Set());
   const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(true);
   const [showEnableDialog, setShowEnableDialog] = useState(false);
@@ -156,33 +157,43 @@ const AccessoryInventoryContent = () => {
       return;
     }
 
-    // Shop validation for shop managers
-    if (userRole === "shop_manager" && selectedShop !== userShopId) {
-      toast({ title: "Access denied", description: "You can only enable products for your own shop", variant: "destructive" });
+    // For shop managers, they can only enable for their shop
+    const shopsToEnable = userRole === "shop_manager" 
+      ? [userShopId!]
+      : Array.from(selectedShopsForEnable);
+
+    if (shopsToEnable.length === 0) {
+      toast({ title: "No shops selected", description: "Please select at least one shop", variant: "destructive" });
       return;
     }
 
-    const shop = shops.find(s => s.id === selectedShop);
-    const insertData = Array.from(selectedProducts).map(productId => {
-      const product = masterProducts.find(p => p.id === productId);
-      return {
-        shop_id: selectedShop,
-        master_product_id: productId,
-        item_name: product?.name || "",
-        unit_price: product?.suggested_price || 0,
-        stock_quantity: 0,
-        product_type: "accessory" as const,
-        has_barcode: product?.requires_barcode,
-        category_id: product?.category_id,
-      };
-    });
+    // Create insert data for all selected products and shops
+    const insertData = shopsToEnable.flatMap(shopId => 
+      Array.from(selectedProducts).map(productId => {
+        const product = masterProducts.find(p => p.id === productId);
+        return {
+          shop_id: shopId,
+          master_product_id: productId,
+          item_name: product?.name || "",
+          unit_price: product?.suggested_price || 0,
+          stock_quantity: 0,
+          product_type: "accessory" as const,
+          has_barcode: product?.requires_barcode,
+          category_id: product?.category_id,
+        };
+      })
+    );
 
     const { error } = await supabase.from("inventory").insert(insertData);
     if (error) {
       toast({ title: "Error enabling products", description: error.message, variant: "destructive" });
     } else {
-      toast({ title: "Products enabled successfully" });
+      toast({ 
+        title: "Products enabled successfully", 
+        description: `Enabled ${selectedProducts.size} product(s) for ${shopsToEnable.length} shop(s)` 
+      });
       setSelectedProducts(new Set());
+      setSelectedShopsForEnable(new Set());
       setShowEnableDialog(false);
       fetchInventory();
     }
@@ -304,6 +315,16 @@ const AccessoryInventoryContent = () => {
   };
 
   const currentShop = shops.find(s => s.id === selectedShop);
+  
+  // Get enabled products per shop for the dialog
+  const getEnabledProductsForShops = (shopIds: string[]) => {
+    return new Set(
+      inventory
+        .filter(i => shopIds.includes(i.shop_id))
+        .map(i => i.master_product_id)
+    );
+  };
+
   const enabledProductIds = new Set(inventory.map(i => i.master_product_id));
   const availableProducts = masterProducts.filter(p => !enabledProductIds.has(p.id));
 
@@ -490,39 +511,124 @@ const AccessoryInventoryContent = () => {
 
           {/* Enable Products Dialog */}
           <Dialog open={showEnableDialog} onOpenChange={setShowEnableDialog}>
-            <DialogContent className="max-w-2xl">
+            <DialogContent className="max-w-3xl">
               <DialogHeader>
-                <DialogTitle>Enable Products for {currentShop?.name}</DialogTitle>
+                <DialogTitle>Enable Products from Master Catalog</DialogTitle>
               </DialogHeader>
-              <div className="max-h-[400px] overflow-y-auto">
-                {availableProducts.length === 0 ? (
-                  <p className="text-muted-foreground text-center py-4">All products are already enabled</p>
-                ) : (
-                  availableProducts.map(product => (
-                    <div key={product.id} className="flex items-center space-x-2 py-2 border-b">
-                      <Checkbox
-                        checked={selectedProducts.has(product.id)}
-                        onCheckedChange={(checked) => {
-                          const newSet = new Set(selectedProducts);
-                          if (checked) newSet.add(product.id);
-                          else newSet.delete(product.id);
-                          setSelectedProducts(newSet);
-                        }}
-                      />
-                      <div className="flex-1">
-                        <p className="font-medium">{product.name}</p>
-                        <p className="text-sm text-muted-foreground">{product.description}</p>
-                        <p className="text-sm">
-                          Suggested: {formatCurrency(product.suggested_price || 0, currentShop?.currency_code)}
-                        </p>
-                      </div>
+              <div className="space-y-4">
+                {/* Shop Selection - Only for admins/managers */}
+                {(userRole === "admin" || userRole === "manager") && (
+                  <div>
+                    <Label>Select Shops</Label>
+                    <div className="border rounded-md p-4 max-h-[150px] overflow-y-auto space-y-2">
+                      {shops.map(shop => {
+                        const shopEnabledProducts = getEnabledProductsForShops([shop.id]);
+                        const availableCount = masterProducts.filter(p => !shopEnabledProducts.has(p.id)).length;
+                        
+                        return (
+                          <div key={shop.id} className="flex items-center space-x-2">
+                            <Checkbox
+                              checked={selectedShopsForEnable.has(shop.id)}
+                              onCheckedChange={(checked) => {
+                                const newSet = new Set(selectedShopsForEnable);
+                                if (checked) newSet.add(shop.id);
+                                else newSet.delete(shop.id);
+                                setSelectedShopsForEnable(newSet);
+                              }}
+                            />
+                            <Label className="flex-1 cursor-pointer">
+                              {shop.name} 
+                              <span className="text-sm text-muted-foreground ml-2">
+                                ({availableCount} products available)
+                              </span>
+                            </Label>
+                          </div>
+                        );
+                      })}
                     </div>
-                  ))
+                    {selectedShopsForEnable.size === 0 && (
+                      <p className="text-sm text-muted-foreground mt-2">
+                        Please select at least one shop
+                      </p>
+                    )}
+                  </div>
                 )}
+
+                {/* Shop manager auto-selected shop info */}
+                {userRole === "shop_manager" && userShopId && (
+                  <div className="bg-muted p-3 rounded-md">
+                    <p className="text-sm">
+                      Enabling products for: <span className="font-medium">{shops.find(s => s.id === userShopId)?.name}</span>
+                    </p>
+                  </div>
+                )}
+
+                {/* Products Selection */}
+                <div>
+                  <Label>Select Products to Enable</Label>
+                  <div className="border rounded-md p-4 max-h-[300px] overflow-y-auto space-y-2">
+                    {masterProducts.length === 0 ? (
+                      <p className="text-muted-foreground text-center py-4">No products in master catalog</p>
+                    ) : (
+                      masterProducts.map(product => {
+                        // Show which shops already have this product enabled
+                        const shopsWithProduct = shops.filter(shop => 
+                          getEnabledProductsForShops([shop.id]).has(product.id)
+                        );
+                        
+                        return (
+                          <div key={product.id} className="flex items-start space-x-2 py-2 border-b last:border-0">
+                            <Checkbox
+                              checked={selectedProducts.has(product.id)}
+                              onCheckedChange={(checked) => {
+                                const newSet = new Set(selectedProducts);
+                                if (checked) newSet.add(product.id);
+                                else newSet.delete(product.id);
+                                setSelectedProducts(newSet);
+                              }}
+                              className="mt-1"
+                            />
+                            <div className="flex-1">
+                              <p className="font-medium">{product.name}</p>
+                              {product.description && (
+                                <p className="text-sm text-muted-foreground">{product.description}</p>
+                              )}
+                              <div className="flex items-center gap-2 mt-1">
+                                <p className="text-sm">
+                                  Suggested: {formatCurrency(product.suggested_price || 0, shops[0]?.currency_code)}
+                                </p>
+                                {shopsWithProduct.length > 0 && (
+                                  <Badge variant="secondary" className="text-xs">
+                                    Already in {shopsWithProduct.length} shop(s)
+                                  </Badge>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-4 border-t">
+                  <div className="text-sm text-muted-foreground">
+                    {selectedProducts.size} product(s) selected
+                    {(userRole === "admin" || userRole === "manager") && selectedShopsForEnable.size > 0 && (
+                      <> • {selectedShopsForEnable.size} shop(s) selected</>
+                    )}
+                  </div>
+                  <Button 
+                    onClick={handleEnableProducts} 
+                    disabled={
+                      selectedProducts.size === 0 || 
+                      ((userRole === "admin" || userRole === "manager") && selectedShopsForEnable.size === 0)
+                    }
+                  >
+                    Enable Products
+                  </Button>
+                </div>
               </div>
-              <Button onClick={handleEnableProducts} disabled={selectedProducts.size === 0}>
-                Enable {selectedProducts.size} Product(s)
-              </Button>
             </DialogContent>
           </Dialog>
 
