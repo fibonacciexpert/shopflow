@@ -41,8 +41,6 @@ const App = () => (
               <Route path="/sales/new" element={<ProtectedRoute allowedRoles={["agent", "shop_manager"]}><NewSale /></ProtectedRoute>} />
               <Route path="/reports" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager", "agent"]}><Reports /></ProtectedRoute>} />
               <Route path="/inventory" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager"]}><Inventory /></ProtectedRoute>} />
-              <Route path="/inventory/phones" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager"]}><PhoneInventory /></ProtectedRoute>} />
-              <Route path="/inventory/sim-cards" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager"]}><SimInventory /></ProtectedRoute>} />
               <Route path="/inventory/low-stock" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager"]}><LowStockItems /></ProtectedRoute>} />
               <Route path="/admin/users" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager"]}><Users /></ProtectedRoute>} />
               <Route path="/admin/shops" element={<ProtectedRoute allowedRoles={["admin"]}><Shops /></ProtectedRoute>} />

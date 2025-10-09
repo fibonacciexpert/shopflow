@@ -29,7 +29,7 @@ interface Shop {
   name: string;
 }
 
-const SimInventory = () => {
+const SimInventoryContent = () => {
   const { userRole, userShopId } = useAuth();
   const [simCards, setSimCards] = useState<SimCard[]>([]);
   const [shops, setShops] = useState<Shop[]>([]);
@@ -139,13 +139,8 @@ const SimInventory = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">SIM Card Inventory</h1>
-          <p className="text-muted-foreground">Manage and track all SIM cards across shops</p>
-        </div>
-        <div className="flex gap-2">
-          <Dialog open={showBulkImport} onOpenChange={setShowBulkImport}>
+      <div className="flex justify-end">
+        <Dialog open={showBulkImport} onOpenChange={setShowBulkImport}>
             <DialogTrigger asChild>
               <Button variant="outline">
                 <Upload className="h-4 w-4 mr-2" />
@@ -298,4 +293,4 @@ const SimInventory = () => {
   );
 };
 
-export default SimInventory;
+export default SimInventoryContent;

@@ -16,6 +16,8 @@ import { Plus, Edit, Package } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import { LowStockAlerts } from "@/components/LowStockAlerts";
 import { InventorySuggestions } from "@/components/InventorySuggestions";
+import PhoneInventoryContent from "./PhoneInventory";
+import SimInventoryContent from "./SimInventory";
 
 interface Shop {
   id: string;
@@ -321,35 +323,11 @@ const Inventory = () => {
           </TabsContent>
 
           <TabsContent value="phones" className="mt-4">
-            <Card>
-              <CardHeader>
-                <CardTitle>Phone Inventory</CardTitle>
-                <p className="text-sm text-muted-foreground">
-                  View and manage phones with IMEI tracking
-                </p>
-              </CardHeader>
-              <CardContent>
-                <Link to="/inventory/phones">
-                  <Button className="w-full">Go to Phone Inventory</Button>
-                </Link>
-              </CardContent>
-            </Card>
+            <PhoneInventoryContent />
           </TabsContent>
 
           <TabsContent value="sim_cards" className="mt-4">
-            <Card>
-              <CardHeader>
-                <CardTitle>SIM Card Inventory</CardTitle>
-                <p className="text-sm text-muted-foreground">
-                  View and manage SIM cards with batch and expiry tracking
-                </p>
-              </CardHeader>
-              <CardContent>
-                <Link to="/inventory/sim-cards">
-                  <Button className="w-full">Go to SIM Card Inventory</Button>
-                </Link>
-              </CardContent>
-            </Card>
+            <SimInventoryContent />
           </TabsContent>
 
           <TabsContent value="suggestions" className="mt-4">

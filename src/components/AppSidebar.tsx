@@ -52,8 +52,6 @@ const AppSidebar = () => {
     { title: "Sales", url: "/sales", icon: Package, roles: ["admin", "manager", "shop_manager", "agent"] },
     { title: "Reports", url: "/reports", icon: BarChart3, roles: ["admin", "manager", "shop_manager", "agent"] },
     { title: "Inventory", url: "/inventory", icon: Package, roles: ["admin", "manager", "shop_manager"] },
-    { title: "Phone Inventory", url: "/inventory/phones", icon: Smartphone, roles: ["admin", "manager", "shop_manager"] },
-    { title: "SIM Inventory", url: "/inventory/sim-cards", icon: CreditCard, roles: ["admin", "manager", "shop_manager"] },
     { title: "Transfers", url: "/transfers", icon: ArrowRightLeft, roles: ["admin", "manager", "shop_manager", "agent"] },
     { title: "Activity", url: "/activity", icon: Activity, roles: ["admin", "manager"] },
     { title: "Users", url: "/admin/users", icon: Users, roles: ["admin", "manager", "shop_manager"] },

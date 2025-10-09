@@ -31,7 +31,7 @@ interface Shop {
   name: string;
 }
 
-const PhoneInventory = () => {
+const PhoneInventoryContent = () => {
   const { userRole, userShopId } = useAuth();
   const [phones, setPhones] = useState<Phone[]>([]);
   const [shops, setShops] = useState<Shop[]>([]);
@@ -150,13 +150,8 @@ const PhoneInventory = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">Phone Inventory</h1>
-          <p className="text-muted-foreground">Manage and track all phones with IMEI tracking</p>
-        </div>
-        <div className="flex gap-2">
-          <Dialog open={showBulkImport} onOpenChange={setShowBulkImport}>
+      <div className="flex justify-end">
+        <Dialog open={showBulkImport} onOpenChange={setShowBulkImport}>
             <DialogTrigger asChild>
               <Button variant="outline">
                 <Upload className="h-4 w-4 mr-2" />
@@ -311,4 +306,4 @@ const PhoneInventory = () => {
   );
 };
 
-export default PhoneInventory;
+export default PhoneInventoryContent;
