@@ -1,0 +1,301 @@
+import { useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Upload, FileDown, AlertTriangle, Package, CheckCircle, XCircle } from "lucide-react";
+import { toast } from "sonner";
+import { formatCurrency } from "@/lib/utils";
+
+interface SimCard {
+  id: string;
+  barcode: string;
+  iccid: string | null;
+  batch_number: string | null;
+  status: string;
+  expiry_date: string | null;
+  shop_id: string;
+  created_at: string;
+  shops: { name: string; currency_code: string };
+}
+
+interface Shop {
+  id: string;
+  name: string;
+}
+
+const SimInventory = () => {
+  const { userRole, userShopId } = useAuth();
+  const [simCards, setSimCards] = useState<SimCard[]>([]);
+  const [shops, setShops] = useState<Shop[]>([]);
+  const [selectedShop, setSelectedShop] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [showBulkImport, setShowBulkImport] = useState(false);
+  const [csvFile, setCsvFile] = useState<File | null>(null);
+
+  useEffect(() => {
+    fetchData();
+  }, [userShopId, userRole]);
+
+  const fetchData = async () => {
+    setLoading(true);
+    
+    // Fetch shops
+    if (userRole === "admin" || userRole === "manager") {
+      const { data: shopsData } = await supabase.from("shops").select("id, name").eq("status", "active");
+      if (shopsData) setShops(shopsData);
+    }
+
+    // Fetch SIM cards
+    let query = supabase.from("sim_cards").select("*, shops(name, currency_code)");
+    
+    if (userShopId && (userRole === "shop_manager" || userRole === "agent")) {
+      query = query.eq("shop_id", userShopId);
+    }
+
+    const { data, error } = await query.order("created_at", { ascending: false });
+    
+    if (error) {
+      toast.error("Failed to load SIM cards");
+    } else {
+      setSimCards(data || []);
+    }
+    
+    setLoading(false);
+  };
+
+  const filteredSimCards = simCards.filter((sim) => {
+    const matchesShop = selectedShop === "all" || sim.shop_id === selectedShop;
+    const matchesStatus = statusFilter === "all" || sim.status === statusFilter;
+    const matchesSearch =
+      sim.barcode.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      sim.iccid?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      sim.batch_number?.toLowerCase().includes(searchTerm.toLowerCase());
+    return matchesShop && matchesStatus && matchesSearch;
+  });
+
+  const stats = {
+    total: simCards.length,
+    in_stock: simCards.filter((s) => s.status === "in_stock").length,
+    sold: simCards.filter((s) => s.status === "sold").length,
+    expired: simCards.filter((s) => s.status === "expired").length,
+    expiring_soon: simCards.filter((s) => {
+      if (!s.expiry_date) return false;
+      const daysUntilExpiry = Math.ceil((new Date(s.expiry_date).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+      return daysUntilExpiry > 0 && daysUntilExpiry <= 30;
+    }).length,
+  };
+
+  const handleBulkImport = async () => {
+    if (!csvFile) {
+      toast.error("Please select a CSV file");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      const text = e.target?.result as string;
+      const rows = text.split("\n").slice(1); // Skip header
+      
+      const simData = rows
+        .filter((row) => row.trim())
+        .map((row) => {
+          const [barcode, iccid, batch_number, expiry_date, shop_id] = row.split(",").map((s) => s.trim());
+          return { barcode, iccid, batch_number, expiry_date: expiry_date || null, shop_id, status: "in_stock" };
+        });
+
+      const { error } = await supabase.from("sim_cards").insert(simData);
+      
+      if (error) {
+        toast.error("Failed to import SIM cards: " + error.message);
+      } else {
+        toast.success(`Successfully imported ${simData.length} SIM cards`);
+        setShowBulkImport(false);
+        setCsvFile(null);
+        fetchData();
+      }
+    };
+    reader.readAsText(csvFile);
+  };
+
+  const getStatusBadge = (status: string) => {
+    const variantMap: { [key: string]: "default" | "destructive" | "outline" | "secondary" } = {
+      in_stock: "default",
+      sold: "secondary",
+      expired: "destructive",
+      faulty: "outline",
+    };
+    return <Badge variant={variantMap[status] || "default"}>{status.replace("_", " ")}</Badge>;
+  };
+
+  if (loading) return <p className="text-center py-8">Loading...</p>;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold">SIM Card Inventory</h1>
+          <p className="text-muted-foreground">Manage and track all SIM cards across shops</p>
+        </div>
+        <div className="flex gap-2">
+          <Dialog open={showBulkImport} onOpenChange={setShowBulkImport}>
+            <DialogTrigger asChild>
+              <Button variant="outline">
+                <Upload className="h-4 w-4 mr-2" />
+                Bulk Import
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Bulk Import SIM Cards</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4">
+                <p className="text-sm text-muted-foreground">
+                  Upload a CSV file with columns: barcode, iccid, batch_number, expiry_date, shop_id
+                </p>
+                <Input type="file" accept=".csv" onChange={(e) => setCsvFile(e.target.files?.[0] || null)} />
+                <Button onClick={handleBulkImport} className="w-full">Import SIM Cards</Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+        </div>
+      </div>
+
+      {/* Stats Dashboard */}
+      <div className="grid gap-4 md:grid-cols-5">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Total SIMs</CardTitle>
+            <Package className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{stats.total}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">In Stock</CardTitle>
+            <CheckCircle className="h-4 w-4 text-green-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{stats.in_stock}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Sold</CardTitle>
+            <CheckCircle className="h-4 w-4 text-blue-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{stats.sold}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Expired</CardTitle>
+            <XCircle className="h-4 w-4 text-red-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{stats.expired}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Expiring Soon</CardTitle>
+            <AlertTriangle className="h-4 w-4 text-yellow-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{stats.expiring_soon}</div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Filters */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Filters</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-4 md:grid-cols-3">
+            <Input
+              placeholder="Search by barcode, ICCID, or batch..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+            {(userRole === "admin" || userRole === "manager") && (
+              <Select value={selectedShop} onValueChange={setSelectedShop}>
+                <SelectTrigger>
+                  <SelectValue placeholder="All Shops" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Shops</SelectItem>
+                  {shops.map((shop) => (
+                    <SelectItem key={shop.id} value={shop.id}>
+                      {shop.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger>
+                <SelectValue placeholder="All Status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Status</SelectItem>
+                <SelectItem value="in_stock">In Stock</SelectItem>
+                <SelectItem value="sold">Sold</SelectItem>
+                <SelectItem value="expired">Expired</SelectItem>
+                <SelectItem value="faulty">Faulty</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* SIM Cards Table */}
+      <Card>
+        <CardHeader>
+          <CardTitle>SIM Cards ({filteredSimCards.length})</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Barcode</TableHead>
+                <TableHead>ICCID</TableHead>
+                <TableHead>Batch</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Expiry Date</TableHead>
+                <TableHead>Shop</TableHead>
+                <TableHead>Created</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredSimCards.map((sim) => (
+                <TableRow key={sim.id}>
+                  <TableCell className="font-mono">{sim.barcode}</TableCell>
+                  <TableCell className="font-mono">{sim.iccid || "-"}</TableCell>
+                  <TableCell>{sim.batch_number || "-"}</TableCell>
+                  <TableCell>{getStatusBadge(sim.status)}</TableCell>
+                  <TableCell>{sim.expiry_date ? new Date(sim.expiry_date).toLocaleDateString() : "-"}</TableCell>
+                  <TableCell>{sim.shops.name}</TableCell>
+                  <TableCell>{new Date(sim.created_at).toLocaleDateString()}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+    </div>
+  );
+};
+
+export default SimInventory;

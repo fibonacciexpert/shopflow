@@ -191,6 +191,82 @@ export type Database = {
           },
         ]
       }
+      phones: {
+        Row: {
+          activation_date: string | null
+          barcode: string | null
+          batch_number: string | null
+          created_at: string | null
+          id: string
+          imei: string
+          inventory_id: string | null
+          model: string | null
+          purchase_date: string | null
+          serial_number: string | null
+          shop_id: string
+          sold_in_sale_id: string | null
+          status: string | null
+          updated_at: string | null
+          warranty_expires_at: string | null
+        }
+        Insert: {
+          activation_date?: string | null
+          barcode?: string | null
+          batch_number?: string | null
+          created_at?: string | null
+          id?: string
+          imei: string
+          inventory_id?: string | null
+          model?: string | null
+          purchase_date?: string | null
+          serial_number?: string | null
+          shop_id: string
+          sold_in_sale_id?: string | null
+          status?: string | null
+          updated_at?: string | null
+          warranty_expires_at?: string | null
+        }
+        Update: {
+          activation_date?: string | null
+          barcode?: string | null
+          batch_number?: string | null
+          created_at?: string | null
+          id?: string
+          imei?: string
+          inventory_id?: string | null
+          model?: string | null
+          purchase_date?: string | null
+          serial_number?: string | null
+          shop_id?: string
+          sold_in_sale_id?: string | null
+          status?: string | null
+          updated_at?: string | null
+          warranty_expires_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "phones_inventory_id_fkey"
+            columns: ["inventory_id"]
+            isOneToOne: false
+            referencedRelation: "inventory"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "phones_shop_id_fkey"
+            columns: ["shop_id"]
+            isOneToOne: false
+            referencedRelation: "shops"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "phones_sold_in_sale_id_fkey"
+            columns: ["sold_in_sale_id"]
+            isOneToOne: false
+            referencedRelation: "sales"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       product_categories: {
         Row: {
           created_at: string | null
@@ -655,7 +731,7 @@ export type Database = {
     }
     Enums: {
       app_role: "admin" | "manager" | "shop_manager" | "agent"
-      product_type: "sim_card" | "accessory"
+      product_type: "sim_card" | "accessory" | "phone"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -784,7 +860,7 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["admin", "manager", "shop_manager", "agent"],
-      product_type: ["sim_card", "accessory"],
+      product_type: ["sim_card", "accessory", "phone"],
     },
   },
 } as const

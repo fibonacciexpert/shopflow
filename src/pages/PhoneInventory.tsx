@@ -1,0 +1,314 @@
+import { useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Upload, Smartphone, CheckCircle, XCircle, AlertTriangle } from "lucide-react";
+import { toast } from "sonner";
+
+interface Phone {
+  id: string;
+  imei: string;
+  serial_number: string | null;
+  model: string | null;
+  barcode: string | null;
+  batch_number: string | null;
+  status: string;
+  warranty_expires_at: string | null;
+  purchase_date: string | null;
+  shop_id: string;
+  created_at: string;
+  shops: { name: string; currency_code: string };
+}
+
+interface Shop {
+  id: string;
+  name: string;
+}
+
+const PhoneInventory = () => {
+  const { userRole, userShopId } = useAuth();
+  const [phones, setPhones] = useState<Phone[]>([]);
+  const [shops, setShops] = useState<Shop[]>([]);
+  const [selectedShop, setSelectedShop] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [showBulkImport, setShowBulkImport] = useState(false);
+  const [csvFile, setCsvFile] = useState<File | null>(null);
+
+  useEffect(() => {
+    fetchData();
+  }, [userShopId, userRole]);
+
+  const fetchData = async () => {
+    setLoading(true);
+    
+    // Fetch shops
+    if (userRole === "admin" || userRole === "manager") {
+      const { data: shopsData } = await supabase.from("shops").select("id, name").eq("status", "active");
+      if (shopsData) setShops(shopsData);
+    }
+
+    // Fetch phones
+    let query = supabase.from("phones").select("*, shops(name, currency_code)");
+    
+    if (userShopId && (userRole === "shop_manager" || userRole === "agent")) {
+      query = query.eq("shop_id", userShopId);
+    }
+
+    const { data, error } = await query.order("created_at", { ascending: false });
+    
+    if (error) {
+      toast.error("Failed to load phones");
+    } else {
+      setPhones(data || []);
+    }
+    
+    setLoading(false);
+  };
+
+  const filteredPhones = phones.filter((phone) => {
+    const matchesShop = selectedShop === "all" || phone.shop_id === selectedShop;
+    const matchesStatus = statusFilter === "all" || phone.status === statusFilter;
+    const matchesSearch =
+      phone.imei.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      phone.model?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      phone.serial_number?.toLowerCase().includes(searchTerm.toLowerCase());
+    return matchesShop && matchesStatus && matchesSearch;
+  });
+
+  const stats = {
+    total: phones.length,
+    in_stock: phones.filter((p) => p.status === "in_stock").length,
+    sold: phones.filter((p) => p.status === "sold").length,
+    faulty: phones.filter((p) => p.status === "faulty").length,
+    warranty_expiring: phones.filter((p) => {
+      if (!p.warranty_expires_at) return false;
+      const daysUntilExpiry = Math.ceil((new Date(p.warranty_expires_at).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+      return daysUntilExpiry > 0 && daysUntilExpiry <= 30;
+    }).length,
+  };
+
+  const handleBulkImport = async () => {
+    if (!csvFile) {
+      toast.error("Please select a CSV file");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      const text = e.target?.result as string;
+      const rows = text.split("\n").slice(1); // Skip header
+      
+      const phoneData = rows
+        .filter((row) => row.trim())
+        .map((row) => {
+          const [imei, serial_number, model, barcode, batch_number, warranty_expires_at, shop_id] = row.split(",").map((s) => s.trim());
+          return {
+            imei,
+            serial_number: serial_number || null,
+            model: model || null,
+            barcode: barcode || null,
+            batch_number: batch_number || null,
+            warranty_expires_at: warranty_expires_at || null,
+            shop_id,
+            status: "in_stock",
+          };
+        });
+
+      const { error } = await supabase.from("phones").insert(phoneData);
+      
+      if (error) {
+        toast.error("Failed to import phones: " + error.message);
+      } else {
+        toast.success(`Successfully imported ${phoneData.length} phones`);
+        setShowBulkImport(false);
+        setCsvFile(null);
+        fetchData();
+      }
+    };
+    reader.readAsText(csvFile);
+  };
+
+  const getStatusBadge = (status: string) => {
+    const variantMap: { [key: string]: "default" | "destructive" | "outline" | "secondary" } = {
+      in_stock: "default",
+      sold: "secondary",
+      faulty: "destructive",
+      returned: "outline",
+    };
+    return <Badge variant={variantMap[status] || "default"}>{status.replace("_", " ")}</Badge>;
+  };
+
+  if (loading) return <p className="text-center py-8">Loading...</p>;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold">Phone Inventory</h1>
+          <p className="text-muted-foreground">Manage and track all phones with IMEI tracking</p>
+        </div>
+        <div className="flex gap-2">
+          <Dialog open={showBulkImport} onOpenChange={setShowBulkImport}>
+            <DialogTrigger asChild>
+              <Button variant="outline">
+                <Upload className="h-4 w-4 mr-2" />
+                Bulk Import
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Bulk Import Phones</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4">
+                <p className="text-sm text-muted-foreground">
+                  Upload a CSV file with columns: imei, serial_number, model, barcode, batch_number, warranty_expires_at, shop_id
+                </p>
+                <Input type="file" accept=".csv" onChange={(e) => setCsvFile(e.target.files?.[0] || null)} />
+                <Button onClick={handleBulkImport} className="w-full">Import Phones</Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+        </div>
+      </div>
+
+      {/* Stats Dashboard */}
+      <div className="grid gap-4 md:grid-cols-5">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Total Phones</CardTitle>
+            <Smartphone className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{stats.total}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">In Stock</CardTitle>
+            <CheckCircle className="h-4 w-4 text-green-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{stats.in_stock}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Sold</CardTitle>
+            <CheckCircle className="h-4 w-4 text-blue-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{stats.sold}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Faulty</CardTitle>
+            <XCircle className="h-4 w-4 text-red-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{stats.faulty}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Warranty Expiring</CardTitle>
+            <AlertTriangle className="h-4 w-4 text-yellow-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{stats.warranty_expiring}</div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Filters */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Filters</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-4 md:grid-cols-3">
+            <Input
+              placeholder="Search by IMEI, model, or serial..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+            {(userRole === "admin" || userRole === "manager") && (
+              <Select value={selectedShop} onValueChange={setSelectedShop}>
+                <SelectTrigger>
+                  <SelectValue placeholder="All Shops" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Shops</SelectItem>
+                  {shops.map((shop) => (
+                    <SelectItem key={shop.id} value={shop.id}>
+                      {shop.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger>
+                <SelectValue placeholder="All Status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Status</SelectItem>
+                <SelectItem value="in_stock">In Stock</SelectItem>
+                <SelectItem value="sold">Sold</SelectItem>
+                <SelectItem value="faulty">Faulty</SelectItem>
+                <SelectItem value="returned">Returned</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Phones Table */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Phones ({filteredPhones.length})</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>IMEI</TableHead>
+                <TableHead>Model</TableHead>
+                <TableHead>Serial Number</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Warranty Expires</TableHead>
+                <TableHead>Shop</TableHead>
+                <TableHead>Created</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredPhones.map((phone) => (
+                <TableRow key={phone.id}>
+                  <TableCell className="font-mono">{phone.imei}</TableCell>
+                  <TableCell>{phone.model || "-"}</TableCell>
+                  <TableCell className="font-mono">{phone.serial_number || "-"}</TableCell>
+                  <TableCell>{getStatusBadge(phone.status)}</TableCell>
+                  <TableCell>
+                    {phone.warranty_expires_at ? new Date(phone.warranty_expires_at).toLocaleDateString() : "-"}
+                  </TableCell>
+                  <TableCell>{phone.shops.name}</TableCell>
+                  <TableCell>{new Date(phone.created_at).toLocaleDateString()}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+    </div>
+  );
+};
+
+export default PhoneInventory;

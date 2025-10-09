@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Link } from "react-router-dom";
 import { toast } from "@/hooks/use-toast";
 import { Plus, Edit, Package } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
@@ -175,13 +176,15 @@ const Inventory = () => {
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
         </div>
       ) : (
-        <Tabs defaultValue="inventory" className="w-full">
+        <Tabs defaultValue="accessories" className="w-full">
           <TabsList>
-            <TabsTrigger value="inventory">Stock</TabsTrigger>
+            <TabsTrigger value="accessories">Accessories</TabsTrigger>
+            <TabsTrigger value="phones">Phones</TabsTrigger>
+            <TabsTrigger value="sim_cards">SIM Cards</TabsTrigger>
             <TabsTrigger value="suggestions">Suggestions</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="inventory" className="space-y-4 mt-4">
+          <TabsContent value="accessories" className="space-y-4 mt-4">
             {(userRole === "admin" || userRole === "manager") && (
               <Card>
                 <CardHeader>
@@ -315,6 +318,38 @@ const Inventory = () => {
                 </Dialog>
               </>
             )}
+          </TabsContent>
+
+          <TabsContent value="phones" className="mt-4">
+            <Card>
+              <CardHeader>
+                <CardTitle>Phone Inventory</CardTitle>
+                <p className="text-sm text-muted-foreground">
+                  View and manage phones with IMEI tracking
+                </p>
+              </CardHeader>
+              <CardContent>
+                <Link to="/inventory/phones">
+                  <Button className="w-full">Go to Phone Inventory</Button>
+                </Link>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="sim_cards" className="mt-4">
+            <Card>
+              <CardHeader>
+                <CardTitle>SIM Card Inventory</CardTitle>
+                <p className="text-sm text-muted-foreground">
+                  View and manage SIM cards with batch and expiry tracking
+                </p>
+              </CardHeader>
+              <CardContent>
+                <Link to="/inventory/sim-cards">
+                  <Button className="w-full">Go to SIM Card Inventory</Button>
+                </Link>
+              </CardContent>
+            </Card>
           </TabsContent>
 
           <TabsContent value="suggestions" className="mt-4">
