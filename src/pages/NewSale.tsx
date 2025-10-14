@@ -64,6 +64,7 @@ const NewSale = () => {
   const [simInventoryId, setSimInventoryId] = useState<string | null>(null);
   const [newSim, setNewSim] = useState({
     barcode: "",
+    item_name: "",
     iccid: "",
     batch_number: "",
     expiry_date: "",
@@ -199,8 +200,24 @@ const NewSale = () => {
   };
 
   const handleRegisterSim = async () => {
-    if (!userShopId || !newSim.barcode) {
-      toast({ title: "Error", description: "Missing required fields", variant: "destructive" });
+    if (!userShopId || !newSim.barcode || !newSim.item_name) {
+      toast({ title: "Error", description: "Barcode and Product Name are required", variant: "destructive" });
+      return;
+    }
+
+    // Check if barcode already exists
+    const { data: existingSim } = await supabase
+      .from("sim_cards")
+      .select("id, status, item_name")
+      .eq("barcode", newSim.barcode)
+      .maybeSingle();
+
+    if (existingSim) {
+      toast({ 
+        title: "Duplicate Barcode", 
+        description: `This barcode is already registered as "${existingSim.item_name}" with status: ${existingSim.status}`, 
+        variant: "destructive" 
+      });
       return;
     }
 
@@ -208,11 +225,14 @@ const NewSale = () => {
       .from("sim_cards")
       .insert({
         barcode: newSim.barcode,
+        item_name: newSim.item_name,
         iccid: newSim.iccid || null,
         batch_number: newSim.batch_number || null,
         expiry_date: newSim.expiry_date || null,
         shop_id: userShopId,
         status: "in_stock",
+        registered_by: user?.id,
+        registered_at: new Date().toISOString(),
       })
       .select()
       .single();
@@ -237,7 +257,7 @@ const NewSale = () => {
     if (simData) {
       setSimCard(simData);
       setIsNewSim(false);
-      toast({ title: "Success", description: "SIM registered successfully" });
+      toast({ title: "Success", description: `SIM "${newSim.item_name}" registered successfully` });
     }
   };
 
@@ -361,6 +381,8 @@ const NewSale = () => {
       .update({
         status: "sold",
         sold_in_sale_id: saleData.id,
+        sold_by: user.id,
+        sold_at: new Date().toISOString(),
       })
       .eq("id", simCard.id);
 
@@ -374,7 +396,7 @@ const NewSale = () => {
     setScannedBarcode("");
     setSimCard(null);
     setIsNewSim(false);
-    setNewSim({ barcode: "", iccid: "", batch_number: "", expiry_date: "" });
+    setNewSim({ barcode: "", item_name: "", iccid: "", batch_number: "", expiry_date: "" });
   };
 
   const totalItems = saleItems.reduce((sum, item) => sum + item.quantity, 0);
@@ -523,6 +545,15 @@ const NewSale = () => {
                     <Input value={newSim.barcode} disabled className="bg-white" />
                   </div>
                   <div>
+                    <Label>Product Name *</Label>
+                    <Input
+                      value={newSim.item_name}
+                      onChange={(e) => setNewSim({ ...newSim, item_name: e.target.value })}
+                      placeholder="e.g., Safaricom SIM, Airtel SIM"
+                      className="bg-white"
+                    />
+                  </div>
+                  <div>
                     <Label>ICCID (Optional)</Label>
                     <Input
                       value={newSim.iccid}
@@ -557,7 +588,7 @@ const NewSale = () => {
                     onClick={() => {
                       setScannedBarcode("");
                       setIsNewSim(false);
-                      setNewSim({ barcode: "", iccid: "", batch_number: "", expiry_date: "" });
+                      setNewSim({ barcode: "", item_name: "", iccid: "", batch_number: "", expiry_date: "" });
                     }}
                     className="w-full"
                   >

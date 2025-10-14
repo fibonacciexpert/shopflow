@@ -22,16 +22,20 @@ const Dashboard = () => {
 
   const fetchData = async () => {
     const today = new Date().toISOString().split("T")[0];
-    let query = supabase.from("sales").select("total_amount, created_at, shop_id");
+    let query = supabase.from("sales").select("total_amount, created_at, shop_id, sales_items(quantity)");
     
     if (userRole === "agent") query = query.eq("agent_id", user?.id);
     else if (userShopId) query = query.eq("shop_id", userShopId);
 
     const { data } = await query;
-    const todaySales = data?.filter(s => s.created_at.startsWith(today))
-      .reduce((sum, s) => sum + Number(s.total_amount), 0) || 0;
+    const todaySalesData = data?.filter(s => s.created_at.startsWith(today)) || [];
+    const todaySales = todaySalesData.reduce((sum, s) => sum + Number(s.total_amount), 0);
+    const todayItems = todaySalesData.reduce((sum, s) => {
+      const items = (s as any).sales_items || [];
+      return sum + items.reduce((itemSum: number, item: any) => itemSum + (item.quantity || 0), 0);
+    }, 0);
 
-    setStats({ todaySales, todayItems: 0 });
+    setStats({ todaySales, todayItems });
 
     // Fetch currency from shop
     if (userShopId) {

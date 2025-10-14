@@ -601,8 +601,13 @@ export type Database = {
           iccid: string | null
           id: string
           inventory_id: string | null
+          item_name: string | null
           master_product_id: string | null
+          registered_at: string | null
+          registered_by: string | null
           shop_id: string
+          sold_at: string | null
+          sold_by: string | null
           sold_in_sale_id: string | null
           status: string | null
           updated_at: string | null
@@ -618,8 +623,13 @@ export type Database = {
           iccid?: string | null
           id?: string
           inventory_id?: string | null
+          item_name?: string | null
           master_product_id?: string | null
+          registered_at?: string | null
+          registered_by?: string | null
           shop_id: string
+          sold_at?: string | null
+          sold_by?: string | null
           sold_in_sale_id?: string | null
           status?: string | null
           updated_at?: string | null
@@ -635,8 +645,13 @@ export type Database = {
           iccid?: string | null
           id?: string
           inventory_id?: string | null
+          item_name?: string | null
           master_product_id?: string | null
+          registered_at?: string | null
+          registered_by?: string | null
           shop_id?: string
+          sold_at?: string | null
+          sold_by?: string | null
           sold_in_sale_id?: string | null
           status?: string | null
           updated_at?: string | null
