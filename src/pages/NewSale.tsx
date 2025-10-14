@@ -200,7 +200,19 @@ const NewSale = () => {
       .single();
 
     if (simError) {
-      toast({ title: "Error", description: simError.message, variant: "destructive" });
+      console.error("Failed to register SIM:", simError);
+      
+      // Enhanced error handling
+      let errorMessage = "Failed to register SIM";
+      if (simError.message.includes("row-level security") || simError.message.includes("policy")) {
+        errorMessage = "You don't have permission to register SIMs. Contact your manager.";
+      } else if (simError.message.includes("duplicate") || simError.code === "23505") {
+        errorMessage = "This barcode already exists in the system.";
+      } else if (simError.message) {
+        errorMessage = `Failed to register SIM: ${simError.message}`;
+      }
+      
+      toast({ title: "Error", description: errorMessage, variant: "destructive" });
       return;
     }
 

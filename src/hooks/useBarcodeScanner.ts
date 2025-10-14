@@ -24,7 +24,23 @@ export const useBarcodeScanner = ({ onScan, onError }: UsBarcodeScannerProps) =>
   }, []);
 
   const startScanning = async (elementId: string) => {
-    if (isScanning || !hasCamera) return;
+    if (isScanning) return;
+
+    // Re-check cameras before starting to avoid race condition
+    if (!hasCamera) {
+      try {
+        const cameras = await Html5Qrcode.getCameras();
+        if (cameras.length === 0) {
+          onError?.("No camera detected. Please check camera permissions.");
+          return;
+        }
+        setHasCamera(true);
+      } catch (err) {
+        console.error("Camera access error:", err);
+        onError?.("Camera access denied. Please enable camera permissions.");
+        return;
+      }
+    }
 
     try {
       const scanner = new Html5Qrcode(elementId);
