@@ -496,7 +496,7 @@ const NewSale = () => {
           </>
         ) : (
           <div className="max-w-2xl mx-auto space-y-6">
-            {!scannedBarcode && (
+            {!simCard && !isNewSim && (
               <Card className="p-8 text-center bg-gradient-to-br from-green-50 to-white border-green-200">
                 <Smartphone className="h-20 w-20 mx-auto mb-4 text-green-600" />
                 <h2 className="text-2xl font-bold mb-2">Scan SIM Barcode</h2>
@@ -517,14 +517,29 @@ const NewSale = () => {
                       onChange={(e) => setScannedBarcode(e.target.value)}
                       placeholder="Enter barcode..."
                       className="text-lg h-12"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && scannedBarcode) {
+                          lookupSim(scannedBarcode);
+                        }
+                      }}
                     />
                     <Button 
                       onClick={() => scannedBarcode && lookupSim(scannedBarcode)}
                       size="lg"
+                      disabled={!scannedBarcode || lookingUp}
                       className="bg-green-600 hover:bg-green-700"
                     >
-                      Lookup
+                      {lookingUp ? "..." : "Lookup"}
                     </Button>
+                    {scannedBarcode && (
+                      <Button 
+                        onClick={() => setScannedBarcode("")}
+                        size="lg"
+                        variant="ghost"
+                      >
+                        ×
+                      </Button>
+                    )}
                   </div>
                 </div>
               </Card>
