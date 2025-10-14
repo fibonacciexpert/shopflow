@@ -10,7 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Upload, FileDown, AlertTriangle, Package, CheckCircle, XCircle } from "lucide-react";
 import { toast } from "sonner";
-import { formatCurrency } from "@/lib/utils";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 
 interface SimCard {
   id: string;
@@ -20,8 +21,10 @@ interface SimCard {
   status: string;
   expiry_date: string | null;
   shop_id: string;
+  master_product_id?: string | null;
   created_at: string;
   shops: { name: string; currency_code: string };
+  product_master_catalog?: { name: string } | null;
 }
 
 interface Shop {
@@ -29,20 +32,41 @@ interface Shop {
   name: string;
 }
 
+interface MasterProduct {
+  id: string;
+  name: string;
+  description: string | null;
+  suggested_price: number | null;
+}
+
 const SimInventoryContent = () => {
   const { userRole, userShopId } = useAuth();
   const [simCards, setSimCards] = useState<SimCard[]>([]);
   const [shops, setShops] = useState<Shop[]>([]);
+  const [masterProducts, setMasterProducts] = useState<MasterProduct[]>([]);
   const [selectedShop, setSelectedShop] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(true);
   const [showBulkImport, setShowBulkImport] = useState(false);
+  const [showEnableDialog, setShowEnableDialog] = useState(false);
   const [csvFile, setCsvFile] = useState<File | null>(null);
+  const [selectedProducts, setSelectedProducts] = useState<Set<string>>(new Set());
+  const [selectedShopsForEnable, setSelectedShopsForEnable] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     fetchData();
+    fetchMasterProducts();
   }, [userShopId, userRole]);
+
+  const fetchMasterProducts = async () => {
+    const { data } = await supabase
+      .from("product_master_catalog")
+      .select("*")
+      .eq("status", "active")
+      .eq("product_type", "sim_card");
+    setMasterProducts(data || []);
+  };
 
   const fetchData = async () => {
     setLoading(true);
@@ -53,8 +77,8 @@ const SimInventoryContent = () => {
       if (shopsData) setShops(shopsData);
     }
 
-    // Fetch SIM cards
-    let query = supabase.from("sim_cards").select("*, shops(name, currency_code)");
+    // Fetch SIM cards with master product info
+    let query = supabase.from("sim_cards").select("*, shops(name, currency_code), product_master_catalog(name)");
     
     if (userShopId && (userRole === "shop_manager" || userRole === "agent")) {
       query = query.eq("shop_id", userShopId);
@@ -71,13 +95,65 @@ const SimInventoryContent = () => {
     setLoading(false);
   };
 
+  const getEnabledProductsForShops = (productId: string, shopIds: string[]) => {
+    return simCards.filter(s => s.master_product_id === productId && shopIds.includes(s.shop_id)).length;
+  };
+
+  const handleEnableProducts = async () => {
+    if (!["admin", "manager", "shop_manager"].includes(userRole || "")) {
+      toast.error("Access denied: You don't have permission to enable products");
+      return;
+    }
+
+    if (selectedProducts.size === 0) {
+      toast.error("Please select at least one product");
+      return;
+    }
+
+    const shopsToEnable = userRole === "shop_manager" 
+      ? [userShopId!]
+      : Array.from(selectedShopsForEnable);
+
+    if (shopsToEnable.length === 0) {
+      toast.error("Please select at least one shop");
+      return;
+    }
+
+    const insertData = shopsToEnable.flatMap(shopId => 
+      Array.from(selectedProducts).map(productId => {
+        const product = masterProducts.find(p => p.id === productId);
+        return {
+          shop_id: shopId,
+          master_product_id: productId,
+          barcode: `TEMP_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+          iccid: null,
+          status: "in_stock",
+          expiry_date: null,
+        };
+      })
+    );
+
+    const { error } = await supabase.from("sim_cards").insert(insertData);
+    
+    if (error) {
+      toast.error("Failed to enable products: " + error.message);
+    } else {
+      toast.success(`Successfully enabled ${selectedProducts.size} product(s) for ${shopsToEnable.length} shop(s)`);
+      setSelectedProducts(new Set());
+      setSelectedShopsForEnable(new Set());
+      setShowEnableDialog(false);
+      fetchData();
+    }
+  };
+
   const filteredSimCards = simCards.filter((sim) => {
     const matchesShop = selectedShop === "all" || sim.shop_id === selectedShop;
     const matchesStatus = statusFilter === "all" || sim.status === statusFilter;
     const matchesSearch =
       sim.barcode.toLowerCase().includes(searchTerm.toLowerCase()) ||
       sim.iccid?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      sim.batch_number?.toLowerCase().includes(searchTerm.toLowerCase());
+      sim.batch_number?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      sim.product_master_catalog?.name?.toLowerCase().includes(searchTerm.toLowerCase());
     return matchesShop && matchesStatus && matchesSearch;
   });
 
@@ -94,7 +170,6 @@ const SimInventoryContent = () => {
   };
 
   const handleBulkImport = async () => {
-    // Role check
     if (!["admin", "manager", "shop_manager"].includes(userRole || "")) {
       toast.error("Access denied: You don't have permission to import SIM cards");
       return;
@@ -108,7 +183,7 @@ const SimInventoryContent = () => {
     const reader = new FileReader();
     reader.onload = async (e) => {
       const text = e.target?.result as string;
-      const rows = text.split("\n").slice(1); // Skip header
+      const rows = text.split("\n").slice(1);
       
       const simData = rows
         .filter((row) => row.trim())
@@ -117,7 +192,6 @@ const SimInventoryContent = () => {
           return { barcode, iccid, batch_number, expiry_date: expiry_date || null, shop_id, status: "in_stock" };
         });
 
-      // Shop validation for shop managers
       if (userRole === "shop_manager") {
         const invalidShops = simData.filter(s => s.shop_id !== userShopId);
         if (invalidShops.length > 0) {
@@ -154,28 +228,140 @@ const SimInventoryContent = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-end">
+      <div className="flex gap-2 justify-end">
         {["admin", "manager", "shop_manager"].includes(userRole || "") && (
-          <Dialog open={showBulkImport} onOpenChange={setShowBulkImport}>
-            <DialogTrigger asChild>
-              <Button variant="outline">
-                <Upload className="h-4 w-4 mr-2" />
-                Bulk Import
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Bulk Import SIM Cards</DialogTitle>
-              </DialogHeader>
-              <div className="space-y-4">
-                <p className="text-sm text-muted-foreground">
-                  Upload a CSV file with columns: barcode, iccid, batch_number, expiry_date, shop_id
-                </p>
-                <Input type="file" accept=".csv" onChange={(e) => setCsvFile(e.target.files?.[0] || null)} />
-                <Button onClick={handleBulkImport} className="w-full">Import SIM Cards</Button>
-              </div>
-            </DialogContent>
-          </Dialog>
+          <>
+            <Dialog open={showEnableDialog} onOpenChange={setShowEnableDialog}>
+              <DialogTrigger asChild>
+                <Button variant="outline">
+                  <Package className="h-4 w-4 mr-2" />
+                  Enable Products
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
+                <DialogHeader>
+                  <DialogTitle>Enable Products from Master Catalog</DialogTitle>
+                </DialogHeader>
+                <div className="space-y-6">
+                  {(userRole === "admin" || userRole === "manager") && (
+                    <div>
+                      <Label className="text-base font-semibold mb-3 block">Select Shops</Label>
+                      <div className="grid grid-cols-2 gap-3">
+                        {shops.map((shop) => {
+                          const availableProducts = masterProducts.filter(
+                            p => !simCards.some(s => s.master_product_id === p.id && s.shop_id === shop.id)
+                          ).length;
+                          return (
+                            <div key={shop.id} className="flex items-center space-x-2 p-3 border rounded-lg">
+                              <Checkbox
+                                id={`shop-${shop.id}`}
+                                checked={selectedShopsForEnable.has(shop.id)}
+                                onCheckedChange={(checked) => {
+                                  const newSet = new Set(selectedShopsForEnable);
+                                  if (checked) newSet.add(shop.id);
+                                  else newSet.delete(shop.id);
+                                  setSelectedShopsForEnable(newSet);
+                                }}
+                              />
+                              <Label htmlFor={`shop-${shop.id}`} className="cursor-pointer flex-1">
+                                {shop.name}
+                                <span className="text-xs text-muted-foreground ml-2">
+                                  ({availableProducts} available)
+                                </span>
+                              </Label>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {userRole === "shop_manager" && userShopId && (
+                    <div className="p-4 bg-muted rounded-lg">
+                      <Label className="text-sm font-medium">Your Shop</Label>
+                      <p className="text-sm text-muted-foreground mt-1">
+                        {shops.find(s => s.id === userShopId)?.name || "Your Shop"}
+                      </p>
+                    </div>
+                  )}
+
+                  <div>
+                    <Label className="text-base font-semibold mb-3 block">Select Products</Label>
+                    <div className="space-y-2 max-h-96 overflow-y-auto">
+                      {masterProducts.map((product) => {
+                        const shopsToCheck = userRole === "shop_manager" ? [userShopId!] : Array.from(selectedShopsForEnable);
+                        const enabledCount = getEnabledProductsForShops(product.id, shopsToCheck);
+                        return (
+                          <div key={product.id} className="flex items-start space-x-3 p-3 border rounded-lg">
+                            <Checkbox
+                              id={`product-${product.id}`}
+                              checked={selectedProducts.has(product.id)}
+                              onCheckedChange={(checked) => {
+                                const newSet = new Set(selectedProducts);
+                                if (checked) newSet.add(product.id);
+                                else newSet.delete(product.id);
+                                setSelectedProducts(newSet);
+                              }}
+                            />
+                            <div className="flex-1">
+                              <Label htmlFor={`product-${product.id}`} className="cursor-pointer font-medium">
+                                {product.name}
+                              </Label>
+                              {product.description && (
+                                <p className="text-xs text-muted-foreground mt-1">{product.description}</p>
+                              )}
+                              {enabledCount > 0 && (
+                                <Badge variant="secondary" className="mt-1 text-xs">
+                                  Already in {enabledCount} shop{enabledCount > 1 ? 's' : ''}
+                                </Badge>
+                              )}
+                            </div>
+                            {product.suggested_price && (
+                              <span className="text-sm text-muted-foreground">
+                                KES {product.suggested_price}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <Button
+                    onClick={handleEnableProducts}
+                    className="w-full"
+                    disabled={
+                      selectedProducts.size === 0 ||
+                      (userRole !== "shop_manager" && selectedShopsForEnable.size === 0)
+                    }
+                  >
+                    Enable Selected Products
+                  </Button>
+                </div>
+              </DialogContent>
+            </Dialog>
+
+            <Dialog open={showBulkImport} onOpenChange={setShowBulkImport}>
+              <DialogTrigger asChild>
+                <Button variant="outline">
+                  <Upload className="h-4 w-4 mr-2" />
+                  Bulk Import
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Bulk Import SIM Cards</DialogTitle>
+                </DialogHeader>
+                <div className="space-y-4">
+                  <p className="text-sm text-muted-foreground">
+                    Upload a CSV file with columns: barcode, iccid, batch_number, expiry_date, shop_id
+                  </p>
+                  <Input type="file" accept=".csv" onChange={(e) => setCsvFile(e.target.files?.[0] || null)} />
+                  <Button onClick={handleBulkImport} className="w-full">Import SIM Cards</Button>
+                </div>
+              </DialogContent>
+            </Dialog>
+          </>
         )}
       </div>
 
@@ -280,6 +466,7 @@ const SimInventoryContent = () => {
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead>Product Name</TableHead>
                 <TableHead>Barcode</TableHead>
                 <TableHead>ICCID</TableHead>
                 <TableHead>Batch</TableHead>
@@ -292,6 +479,9 @@ const SimInventoryContent = () => {
             <TableBody>
               {filteredSimCards.map((sim) => (
                 <TableRow key={sim.id}>
+                  <TableCell className="font-medium">
+                    {sim.product_master_catalog?.name || "-"}
+                  </TableCell>
                   <TableCell className="font-mono">{sim.barcode}</TableCell>
                   <TableCell className="font-mono">{sim.iccid || "-"}</TableCell>
                   <TableCell>{sim.batch_number || "-"}</TableCell>

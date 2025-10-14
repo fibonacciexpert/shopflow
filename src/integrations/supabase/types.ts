@@ -200,6 +200,7 @@ export type Database = {
           id: string
           imei: string
           inventory_id: string | null
+          master_product_id: string | null
           model: string | null
           purchase_date: string | null
           serial_number: string | null
@@ -217,6 +218,7 @@ export type Database = {
           id?: string
           imei: string
           inventory_id?: string | null
+          master_product_id?: string | null
           model?: string | null
           purchase_date?: string | null
           serial_number?: string | null
@@ -234,6 +236,7 @@ export type Database = {
           id?: string
           imei?: string
           inventory_id?: string | null
+          master_product_id?: string | null
           model?: string | null
           purchase_date?: string | null
           serial_number?: string | null
@@ -249,6 +252,13 @@ export type Database = {
             columns: ["inventory_id"]
             isOneToOne: false
             referencedRelation: "inventory"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "phones_master_product_id_fkey"
+            columns: ["master_product_id"]
+            isOneToOne: false
+            referencedRelation: "product_master_catalog"
             referencedColumns: ["id"]
           },
           {
@@ -574,6 +584,7 @@ export type Database = {
           iccid: string | null
           id: string
           inventory_id: string | null
+          master_product_id: string | null
           shop_id: string
           sold_in_sale_id: string | null
           status: string | null
@@ -588,6 +599,7 @@ export type Database = {
           iccid?: string | null
           id?: string
           inventory_id?: string | null
+          master_product_id?: string | null
           shop_id: string
           sold_in_sale_id?: string | null
           status?: string | null
@@ -602,6 +614,7 @@ export type Database = {
           iccid?: string | null
           id?: string
           inventory_id?: string | null
+          master_product_id?: string | null
           shop_id?: string
           sold_in_sale_id?: string | null
           status?: string | null
@@ -613,6 +626,13 @@ export type Database = {
             columns: ["inventory_id"]
             isOneToOne: false
             referencedRelation: "inventory"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sim_cards_master_product_id_fkey"
+            columns: ["master_product_id"]
+            isOneToOne: false
+            referencedRelation: "product_master_catalog"
             referencedColumns: ["id"]
           },
           {

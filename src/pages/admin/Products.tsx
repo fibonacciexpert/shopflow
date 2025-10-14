@@ -38,7 +38,7 @@ const Products = () => {
     name: "",
     description: "",
     category_id: "none",
-    product_type: "accessory" as "accessory" | "sim_card",
+    product_type: "accessory" as "accessory" | "phone" | "sim_card",
     requires_barcode: true,
     requires_serial_tracking: false,
     suggested_price: "",
@@ -236,6 +236,7 @@ const Products = () => {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="accessory">Accessory</SelectItem>
+                    <SelectItem value="phone">Phone</SelectItem>
                     <SelectItem value="sim_card">SIM Card</SelectItem>
                   </SelectContent>
                 </Select>
@@ -436,6 +437,7 @@ const Products = () => {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="accessory">Accessory</SelectItem>
+                    <SelectItem value="phone">Phone</SelectItem>
                     <SelectItem value="sim_card">SIM Card</SelectItem>
                   </SelectContent>
                 </Select>
