@@ -104,6 +104,24 @@ const NewSale = () => {
     
     if (data) {
       setSimInventoryId(data.id);
+    } else {
+      // Auto-create SIM inventory record if it doesn't exist
+      const { data: newInventory, error } = await supabase
+        .from("inventory")
+        .insert({
+          shop_id: userShopId,
+          item_name: "SIM Cards",
+          product_type: "sim_card",
+          stock_quantity: 0,
+          unit_price: 0,
+          category: "SIM",
+        })
+        .select()
+        .single();
+      
+      if (newInventory && !error) {
+        setSimInventoryId(newInventory.id);
+      }
     }
   };
 

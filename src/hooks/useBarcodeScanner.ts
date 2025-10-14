@@ -12,13 +12,13 @@ export const useBarcodeScanner = ({ onScan, onError }: UsBarcodeScannerProps) =>
   const scannerRef = useRef<Html5Qrcode | null>(null);
 
   useEffect(() => {
-    // Check if camera is available
+    // Initial camera check - don't show errors yet
     Html5Qrcode.getCameras()
       .then((cameras) => {
         setHasCamera(cameras.length > 0);
       })
-      .catch((err) => {
-        console.error("Camera check failed:", err);
+      .catch(() => {
+        // Silently fail initial check - will retry when user clicks scan
         setHasCamera(false);
       });
   }, []);
@@ -26,20 +26,26 @@ export const useBarcodeScanner = ({ onScan, onError }: UsBarcodeScannerProps) =>
   const startScanning = async (elementId: string) => {
     if (isScanning) return;
 
-    // Re-check cameras before starting to avoid race condition
-    if (!hasCamera) {
-      try {
-        const cameras = await Html5Qrcode.getCameras();
-        if (cameras.length === 0) {
-          onError?.("No camera detected. Please check camera permissions.");
-          return;
-        }
-        setHasCamera(true);
-      } catch (err) {
-        console.error("Camera access error:", err);
-        onError?.("Camera access denied. Please enable camera permissions.");
+    // Always re-check cameras when user clicks scan
+    try {
+      const cameras = await Html5Qrcode.getCameras();
+      if (cameras.length === 0) {
+        onError?.("No camera found on this device. Use manual entry instead.");
         return;
       }
+      setHasCamera(true);
+    } catch (err: any) {
+      console.error("Camera access error:", err);
+      
+      // Provide specific error messages based on error type
+      if (err.name === "NotAllowedError") {
+        onError?.("Camera permission denied. Please enable camera in your browser settings and try again.");
+      } else if (err.name === "NotReadableError") {
+        onError?.("Camera is busy or unavailable. Close other apps using the camera and try again.");
+      } else {
+        onError?.("Cannot access camera. Please use manual entry or check your device settings.");
+      }
+      return;
     }
 
     try {
