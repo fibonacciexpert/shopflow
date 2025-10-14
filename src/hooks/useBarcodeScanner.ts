@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Html5Qrcode } from "html5-qrcode";
+import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
 
 interface UsBarcodeScannerProps {
   onScan: (decodedText: string, format: string) => void;
@@ -31,14 +31,29 @@ export const useBarcodeScanner = ({ onScan, onError }: UsBarcodeScannerProps) =>
       scannerRef.current = scanner;
 
       await scanner.start(
-        { facingMode: "environment" },
+        { 
+          facingMode: "environment",
+          aspectRatio: 1.777778, // 16:9 ratio
+        },
         {
-          fps: 10,
-          qrbox: { width: 250, height: 250 },
+          fps: 30, // Increased from 10 for better performance
+          qrbox: (viewfinderWidth, viewfinderHeight) => {
+            // Responsive scan box (60% of viewport)
+            const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
+            const qrboxSize = Math.floor(minEdge * 0.6);
+            return {
+              width: qrboxSize,
+              height: qrboxSize
+            };
+          },
         },
         (decodedText, decodedResult) => {
+          // Stop scanner immediately after successful scan
+          stopScanning();
+          
           onScan(decodedText, decodedResult.result.format?.formatName || "Unknown");
-          // Vibrate on successful scan (if supported)
+          
+          // Vibrate once (not continuously)
           if (navigator.vibrate) {
             navigator.vibrate(200);
           }

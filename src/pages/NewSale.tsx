@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -54,6 +54,8 @@ const NewSale = () => {
   const [showScanner, setShowScanner] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [shopCurrency, setShopCurrency] = useState("KES");
+  const [lookingUp, setLookingUp] = useState(false);
+  const lastScannedRef = useRef<{ barcode: string; time: number } | null>(null);
   
   // SIM sale states
   const [scannedBarcode, setScannedBarcode] = useState("");
@@ -121,6 +123,14 @@ const NewSale = () => {
   };
 
   const handleBarcodeScanned = async (barcode: string) => {
+    // Prevent duplicate scans within 2 seconds
+    const now = Date.now();
+    if (lastScannedRef.current?.barcode === barcode && 
+        now - lastScannedRef.current.time < 2000) {
+      return; // Ignore duplicate within 2 seconds
+    }
+    lastScannedRef.current = { barcode, time: now };
+
     if (saleMode === "sim") {
       setScannedBarcode(barcode);
       setShowScanner(false);
@@ -140,12 +150,15 @@ const NewSale = () => {
   const lookupSim = async (barcode: string) => {
     if (!userShopId) return;
 
+    setLookingUp(true);
     const { data, error } = await supabase
       .from("sim_cards")
       .select("*")
       .eq("barcode", barcode)
       .eq("shop_id", userShopId)
       .maybeSingle();
+
+    setLookingUp(false);
 
     if (error) {
       toast({ title: "Error", description: "Failed to lookup SIM", variant: "destructive" });
@@ -604,6 +617,14 @@ const NewSale = () => {
       </div>
       <Button onClick={() => setShowScanner(true)} size="lg" className="fixed bottom-20 md:bottom-6 right-6 h-14 w-14 rounded-full shadow-lg z-30"><ScanBarcode className="h-6 w-6" /></Button>
       {showScanner && <BarcodeScanner onScan={handleBarcodeScanned} onClose={() => setShowScanner(false)} />}
+      {lookingUp && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-white p-6 rounded-lg">
+            <div className="animate-spin rounded-full h-12 w-12 border-4 border-primary border-t-transparent mx-auto mb-4" />
+            <p className="text-center">Looking up barcode...</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

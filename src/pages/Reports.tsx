@@ -34,6 +34,7 @@ const Reports = () => {
   const [reportData, setReportData] = useState<ReportData>({ totalSales: 0, totalItems: 0, avgOrderValue: 0, lowStockItems: 0 });
   const [topProducts, setTopProducts] = useState<any[]>([]);
   const [salesTrend, setSalesTrend] = useState<any[]>([]);
+  const [agentPerformance, setAgentPerformance] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [currencyCode, setCurrencyCode] = useState("KES");
 
@@ -113,6 +114,37 @@ const Reports = () => {
           .sort((a, b) => b.revenue - a.revenue)
           .slice(0, 10);
         setTopProducts(topProds);
+
+        // Calculate per-agent performance
+        if (userRole !== "agent") {
+          const agentMap = new Map<string, { name: string; sales: number; items: number }>();
+          
+          for (const sale of salesData) {
+            const agentId = sale.agent_id;
+            const { data: profile } = await supabase
+              .from("profiles")
+              .select("full_name")
+              .eq("id", agentId)
+              .maybeSingle();
+            
+            const existing = agentMap.get(agentId) || { 
+              name: profile?.full_name || "Unknown", 
+              sales: 0, 
+              items: 0 
+            };
+            
+            agentMap.set(agentId, {
+              ...existing,
+              sales: existing.sales + Number(sale.total_amount),
+              items: existing.items + (sale.sales_items?.reduce((sum, i) => sum + i.quantity, 0) || 0)
+            });
+          }
+          
+          setAgentPerformance(
+            Array.from(agentMap.values())
+              .sort((a, b) => b.sales - a.sales)
+          );
+        }
       }
 
       // Fetch low stock items - compare stock_quantity with reorder_level
@@ -285,6 +317,36 @@ const Reports = () => {
               </Table>
             </CardContent>
           </Card>
+
+          {(userRole === "admin" || userRole === "manager" || userRole === "shop_manager") && agentPerformance.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Agent Performance</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Agent</TableHead>
+                      <TableHead className="text-right">Total Sales</TableHead>
+                      <TableHead className="text-right">Items Sold</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {agentPerformance.map((agent, idx) => (
+                      <TableRow key={idx}>
+                        <TableCell className="font-medium">{agent.name}</TableCell>
+                        <TableCell className="text-right font-medium">
+                          {formatCurrency(agent.sales, currencyCode)}
+                        </TableCell>
+                        <TableCell className="text-right">{agent.items}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          )}
         </>
       )}
     </div>
