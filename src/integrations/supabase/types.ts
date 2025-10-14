@@ -53,11 +53,13 @@ export type Database = {
           category: string | null
           category_id: string | null
           created_at: string | null
+          distributed_by: string | null
           expiry_date: string | null
           has_barcode: boolean | null
           id: string
           item_code: string | null
           item_name: string
+          last_distribution_date: string | null
           master_product_id: string | null
           product_type: Database["public"]["Enums"]["product_type"] | null
           reorder_level: number | null
@@ -67,17 +69,20 @@ export type Database = {
           unit: string | null
           unit_price: number
           updated_at: string | null
+          updated_by: string | null
         }
         Insert: {
           barcode?: string | null
           category?: string | null
           category_id?: string | null
           created_at?: string | null
+          distributed_by?: string | null
           expiry_date?: string | null
           has_barcode?: boolean | null
           id?: string
           item_code?: string | null
           item_name: string
+          last_distribution_date?: string | null
           master_product_id?: string | null
           product_type?: Database["public"]["Enums"]["product_type"] | null
           reorder_level?: number | null
@@ -87,17 +92,20 @@ export type Database = {
           unit?: string | null
           unit_price: number
           updated_at?: string | null
+          updated_by?: string | null
         }
         Update: {
           barcode?: string | null
           category?: string | null
           category_id?: string | null
           created_at?: string | null
+          distributed_by?: string | null
           expiry_date?: string | null
           has_barcode?: boolean | null
           id?: string
           item_code?: string | null
           item_name?: string
+          last_distribution_date?: string | null
           master_product_id?: string | null
           product_type?: Database["public"]["Enums"]["product_type"] | null
           reorder_level?: number | null
@@ -107,6 +115,7 @@ export type Database = {
           unit?: string | null
           unit_price?: number
           updated_at?: string | null
+          updated_by?: string | null
         }
         Relationships: [
           {
@@ -197,6 +206,8 @@ export type Database = {
           barcode: string | null
           batch_number: string | null
           created_at: string | null
+          distributed_by: string | null
+          distribution_date: string | null
           id: string
           imei: string
           inventory_id: string | null
@@ -215,6 +226,8 @@ export type Database = {
           barcode?: string | null
           batch_number?: string | null
           created_at?: string | null
+          distributed_by?: string | null
+          distribution_date?: string | null
           id?: string
           imei: string
           inventory_id?: string | null
@@ -233,6 +246,8 @@ export type Database = {
           barcode?: string | null
           batch_number?: string | null
           created_at?: string | null
+          distributed_by?: string | null
+          distribution_date?: string | null
           id?: string
           imei?: string
           inventory_id?: string | null
@@ -580,6 +595,8 @@ export type Database = {
           barcode: string
           batch_number: string | null
           created_at: string | null
+          distributed_by: string | null
+          distribution_date: string | null
           expiry_date: string | null
           iccid: string | null
           id: string
@@ -595,6 +612,8 @@ export type Database = {
           barcode: string
           batch_number?: string | null
           created_at?: string | null
+          distributed_by?: string | null
+          distribution_date?: string | null
           expiry_date?: string | null
           iccid?: string | null
           id?: string
@@ -610,6 +629,8 @@ export type Database = {
           barcode?: string
           batch_number?: string | null
           created_at?: string | null
+          distributed_by?: string | null
+          distribution_date?: string | null
           expiry_date?: string | null
           iccid?: string | null
           id?: string
@@ -647,6 +668,112 @@ export type Database = {
             columns: ["sold_in_sale_id"]
             isOneToOne: false
             referencedRelation: "sales"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stock_distribution_items: {
+        Row: {
+          created_at: string | null
+          distribution_id: string
+          id: string
+          phone_id: string | null
+          quantity: number | null
+          serial_number: string | null
+          shop_id: string
+          sim_card_id: string | null
+          unit_price: number | null
+        }
+        Insert: {
+          created_at?: string | null
+          distribution_id: string
+          id?: string
+          phone_id?: string | null
+          quantity?: number | null
+          serial_number?: string | null
+          shop_id: string
+          sim_card_id?: string | null
+          unit_price?: number | null
+        }
+        Update: {
+          created_at?: string | null
+          distribution_id?: string
+          id?: string
+          phone_id?: string | null
+          quantity?: number | null
+          serial_number?: string | null
+          shop_id?: string
+          sim_card_id?: string | null
+          unit_price?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_distribution_items_distribution_id_fkey"
+            columns: ["distribution_id"]
+            isOneToOne: false
+            referencedRelation: "stock_distributions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_distribution_items_phone_id_fkey"
+            columns: ["phone_id"]
+            isOneToOne: false
+            referencedRelation: "phones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_distribution_items_shop_id_fkey"
+            columns: ["shop_id"]
+            isOneToOne: false
+            referencedRelation: "shops"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_distribution_items_sim_card_id_fkey"
+            columns: ["sim_card_id"]
+            isOneToOne: false
+            referencedRelation: "sim_cards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stock_distributions: {
+        Row: {
+          created_at: string | null
+          distribution_date: string | null
+          distributor_id: string
+          id: string
+          method: string | null
+          notes: string | null
+          product_id: string
+          product_type: Database["public"]["Enums"]["product_type"]
+        }
+        Insert: {
+          created_at?: string | null
+          distribution_date?: string | null
+          distributor_id: string
+          id?: string
+          method?: string | null
+          notes?: string | null
+          product_id: string
+          product_type: Database["public"]["Enums"]["product_type"]
+        }
+        Update: {
+          created_at?: string | null
+          distribution_date?: string | null
+          distributor_id?: string
+          id?: string
+          method?: string | null
+          notes?: string | null
+          product_id?: string
+          product_type?: Database["public"]["Enums"]["product_type"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_distributions_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "product_master_catalog"
             referencedColumns: ["id"]
           },
         ]
