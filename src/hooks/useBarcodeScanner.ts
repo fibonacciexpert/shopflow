@@ -53,14 +53,10 @@ export const useBarcodeScanner = ({ onScan, onError }: UsBarcodeScannerProps) =>
       scannerRef.current = scanner;
 
       await scanner.start(
-        { 
-          facingMode: "environment",
-          aspectRatio: 1.777778, // 16:9 ratio
-        },
+        { facingMode: "environment" },
         {
-          fps: 30, // Increased from 10 for better performance
+          fps: 30,
           qrbox: (viewfinderWidth, viewfinderHeight) => {
-            // Responsive scan box (60% of viewport)
             const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
             const qrboxSize = Math.floor(minEdge * 0.6);
             return {
@@ -68,6 +64,7 @@ export const useBarcodeScanner = ({ onScan, onError }: UsBarcodeScannerProps) =>
               height: qrboxSize
             };
           },
+          aspectRatio: 1.777778,
         },
         (decodedText, decodedResult) => {
           // Stop scanner immediately after successful scan
