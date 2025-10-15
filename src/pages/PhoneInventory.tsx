@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Upload, Smartphone, CheckCircle, XCircle, AlertTriangle, Package, TruckIcon } from "lucide-react";
+import { Upload, Smartphone, CheckCircle, XCircle, AlertTriangle, Package, TruckIcon, Edit } from "lucide-react";
 import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -54,6 +54,16 @@ const PhoneInventoryContent = () => {
   const [loading, setLoading] = useState(true);
   const [showBulkImport, setShowBulkImport] = useState(false);
   const [showDistributeDialog, setShowDistributeDialog] = useState(false);
+  const [showEditDialog, setShowEditDialog] = useState(false);
+  const [editingPhone, setEditingPhone] = useState<Phone | null>(null);
+  const [formData, setFormData] = useState({ 
+    serialNumber: "", 
+    model: "", 
+    barcode: "", 
+    batchNumber: "", 
+    warrantyExpiresAt: "", 
+    purchaseDate: "" 
+  });
   const [csvFile, setCsvFile] = useState<File | null>(null);
 
   useEffect(() => {
@@ -95,6 +105,44 @@ const PhoneInventoryContent = () => {
     }
     
     setLoading(false);
+  };
+
+  const openEditDialog = (phone: Phone) => {
+    setEditingPhone(phone);
+    setFormData({
+      serialNumber: phone.serial_number || "",
+      model: phone.model || "",
+      barcode: phone.barcode || "",
+      batchNumber: phone.batch_number || "",
+      warrantyExpiresAt: phone.warranty_expires_at || "",
+      purchaseDate: phone.purchase_date || "",
+    });
+    setShowEditDialog(true);
+  };
+
+  const handleUpdatePhone = async () => {
+    if (!editingPhone) return;
+
+    const { error } = await supabase
+      .from("phones")
+      .update({
+        serial_number: formData.serialNumber || null,
+        model: formData.model || null,
+        barcode: formData.barcode || null,
+        batch_number: formData.batchNumber || null,
+        warranty_expires_at: formData.warrantyExpiresAt || null,
+        purchase_date: formData.purchaseDate || null,
+      })
+      .eq("id", editingPhone.id);
+
+    if (error) {
+      toast.error("Failed to update phone");
+    } else {
+      toast.success("Phone updated successfully");
+      setShowEditDialog(false);
+      setEditingPhone(null);
+      fetchData();
+    }
   };
 
 
@@ -339,9 +387,10 @@ const PhoneInventoryContent = () => {
                 <TableHead>Serial Number</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Warranty Expires</TableHead>
-                <TableHead>Shop</TableHead>
-                <TableHead>Created</TableHead>
-              </TableRow>
+                  <TableHead>Shop</TableHead>
+                  <TableHead>Created</TableHead>
+                  <TableHead></TableHead>
+                </TableRow>
             </TableHeader>
             <TableBody>
               {filteredPhones.map((phone) => (
@@ -358,12 +407,76 @@ const PhoneInventoryContent = () => {
                   </TableCell>
                   <TableCell>{phone.shops.name}</TableCell>
                   <TableCell>{new Date(phone.created_at).toLocaleDateString()}</TableCell>
+                  <TableCell>
+                    <Button variant="ghost" size="sm" onClick={() => openEditDialog(phone)}>
+                      <Edit className="h-4 w-4" />
+                    </Button>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </CardContent>
       </Card>
+
+      {/* Edit Dialog */}
+      <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Phone - IMEI: {editingPhone?.imei}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label>Serial Number</Label>
+              <Input 
+                value={formData.serialNumber} 
+                onChange={(e) => setFormData({ ...formData, serialNumber: e.target.value })} 
+              />
+            </div>
+            <div>
+              <Label>Model</Label>
+              <Input 
+                value={formData.model} 
+                onChange={(e) => setFormData({ ...formData, model: e.target.value })} 
+              />
+            </div>
+            <div>
+              <Label>Barcode</Label>
+              <Input 
+                value={formData.barcode} 
+                onChange={(e) => setFormData({ ...formData, barcode: e.target.value })} 
+              />
+            </div>
+            <div>
+              <Label>Batch Number</Label>
+              <Input 
+                value={formData.batchNumber} 
+                onChange={(e) => setFormData({ ...formData, batchNumber: e.target.value })} 
+              />
+            </div>
+            <div>
+              <Label>Warranty Expires At</Label>
+              <Input 
+                type="date"
+                value={formData.warrantyExpiresAt} 
+                onChange={(e) => setFormData({ ...formData, warrantyExpiresAt: e.target.value })} 
+              />
+            </div>
+            <div>
+              <Label>Purchase Date</Label>
+              <Input 
+                type="date"
+                value={formData.purchaseDate} 
+                onChange={(e) => setFormData({ ...formData, purchaseDate: e.target.value })} 
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setShowEditDialog(false)}>Cancel</Button>
+              <Button onClick={handleUpdatePhone}>Save Changes</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

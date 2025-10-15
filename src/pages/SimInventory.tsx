@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Upload, FileDown, AlertTriangle, Package, CheckCircle, XCircle, TruckIcon } from "lucide-react";
+import { Upload, FileDown, AlertTriangle, Package, CheckCircle, XCircle, TruckIcon, Edit } from "lucide-react";
 import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -51,6 +51,13 @@ const SimInventoryContent = () => {
   const [loading, setLoading] = useState(true);
   const [showBulkImport, setShowBulkImport] = useState(false);
   const [showDistributeDialog, setShowDistributeDialog] = useState(false);
+  const [showEditDialog, setShowEditDialog] = useState(false);
+  const [editingSimCard, setEditingSimCard] = useState<SimCard | null>(null);
+  const [formData, setFormData] = useState({ 
+    iccid: "", 
+    batchNumber: "", 
+    expiryDate: "" 
+  });
   const [csvFile, setCsvFile] = useState<File | null>(null);
 
   useEffect(() => {
@@ -92,6 +99,38 @@ const SimInventoryContent = () => {
     }
     
     setLoading(false);
+  };
+
+  const openEditDialog = (simCard: SimCard) => {
+    setEditingSimCard(simCard);
+    setFormData({
+      iccid: simCard.iccid || "",
+      batchNumber: simCard.batch_number || "",
+      expiryDate: simCard.expiry_date || "",
+    });
+    setShowEditDialog(true);
+  };
+
+  const handleUpdateSimCard = async () => {
+    if (!editingSimCard) return;
+
+    const { error } = await supabase
+      .from("sim_cards")
+      .update({
+        iccid: formData.iccid || null,
+        batch_number: formData.batchNumber || null,
+        expiry_date: formData.expiryDate || null,
+      })
+      .eq("id", editingSimCard.id);
+
+    if (error) {
+      toast.error("Failed to update SIM card");
+    } else {
+      toast.success("SIM card updated successfully");
+      setShowEditDialog(false);
+      setEditingSimCard(null);
+      fetchData();
+    }
   };
 
 
@@ -329,6 +368,7 @@ const SimInventoryContent = () => {
                 <TableHead>Expiry Date</TableHead>
                 <TableHead>Shop</TableHead>
                 <TableHead>Created</TableHead>
+                <TableHead></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -344,12 +384,54 @@ const SimInventoryContent = () => {
                   <TableCell>{sim.expiry_date ? new Date(sim.expiry_date).toLocaleDateString() : "-"}</TableCell>
                   <TableCell>{sim.shops.name}</TableCell>
                   <TableCell>{new Date(sim.created_at).toLocaleDateString()}</TableCell>
+                  <TableCell>
+                    <Button variant="ghost" size="sm" onClick={() => openEditDialog(sim)}>
+                      <Edit className="h-4 w-4" />
+                    </Button>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </CardContent>
       </Card>
+
+      {/* Edit Dialog */}
+      <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit SIM Card - Barcode: {editingSimCard?.barcode}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label>ICCID</Label>
+              <Input 
+                value={formData.iccid} 
+                onChange={(e) => setFormData({ ...formData, iccid: e.target.value })} 
+              />
+            </div>
+            <div>
+              <Label>Batch Number</Label>
+              <Input 
+                value={formData.batchNumber} 
+                onChange={(e) => setFormData({ ...formData, batchNumber: e.target.value })} 
+              />
+            </div>
+            <div>
+              <Label>Expiry Date</Label>
+              <Input 
+                type="date"
+                value={formData.expiryDate} 
+                onChange={(e) => setFormData({ ...formData, expiryDate: e.target.value })} 
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setShowEditDialog(false)}>Cancel</Button>
+              <Button onClick={handleUpdateSimCard}>Save Changes</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
