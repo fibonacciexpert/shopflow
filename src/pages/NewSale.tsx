@@ -42,9 +42,11 @@ interface SimCard {
 
 const NewSale = () => {
   const navigate = useNavigate();
-  const { user, userShopId } = useAuth();
+  const { user, userShopId, userRole } = useAuth();
   const { toast } = useToast();
   const [saleMode, setSaleMode] = useState<"accessory" | "sim">("accessory");
+  const [shops, setShops] = useState<{ id: string; name: string }[]>([]);
+  const [selectedShopId, setSelectedShopId] = useState<string>(userShopId || "");
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [filteredInventory, setFilteredInventory] = useState<InventoryItem[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
@@ -71,12 +73,23 @@ const NewSale = () => {
   });
 
   useEffect(() => {
+    // Fetch shops for admins/managers
+    if (userRole === "admin" || userRole === "manager") {
+      fetchShops();
+    }
+    // Set default shop
     if (userShopId) {
+      setSelectedShopId(userShopId);
+    }
+  }, [userShopId, userRole]);
+
+  useEffect(() => {
+    if (selectedShopId) {
       fetchInventory();
       fetchShopDetails();
       fetchSimInventory();
     }
-  }, [userShopId]);
+  }, [selectedShopId]);
 
   useEffect(() => {
     const filtered = inventory.filter(
@@ -88,18 +101,23 @@ const NewSale = () => {
     setFilteredInventory(filtered);
   }, [searchQuery, inventory]);
 
+  const fetchShops = async () => {
+    const { data } = await supabase.from("shops").select("id, name").eq("status", "active");
+    if (data) setShops(data);
+  };
+
   const fetchShopDetails = async () => {
-    if (!userShopId) return;
-    const { data } = await supabase.from("shops").select("currency_code").eq("id", userShopId).maybeSingle();
+    if (!selectedShopId) return;
+    const { data } = await supabase.from("shops").select("currency_code").eq("id", selectedShopId).maybeSingle();
     if (data) setShopCurrency(data.currency_code || "KES");
   };
 
   const fetchSimInventory = async () => {
-    if (!userShopId) return;
+    if (!selectedShopId) return;
     const { data } = await supabase
       .from("inventory")
       .select("id")
-      .eq("shop_id", userShopId)
+      .eq("shop_id", selectedShopId)
       .eq("product_type", "sim_card")
       .maybeSingle();
     
@@ -110,7 +128,7 @@ const NewSale = () => {
       const { data: newInventory, error } = await supabase
         .from("inventory")
         .insert({
-          shop_id: userShopId,
+          shop_id: selectedShopId,
           item_name: "SIM Cards",
           product_type: "sim_card",
           stock_quantity: 0,
@@ -127,11 +145,11 @@ const NewSale = () => {
   };
 
   const fetchInventory = async () => {
-    if (!userShopId) return;
+    if (!selectedShopId) return;
     const { data, error } = await supabase
       .from("inventory")
       .select("id, item_name, unit_price, stock_quantity, barcode")
-      .eq("shop_id", userShopId)
+      .eq("shop_id", selectedShopId)
       .gt("stock_quantity", 0);
 
     if (error) {
@@ -200,7 +218,7 @@ const NewSale = () => {
   };
 
   const handleRegisterSim = async () => {
-    if (!userShopId || !newSim.barcode || !newSim.item_name) {
+    if (!selectedShopId || !newSim.barcode || !newSim.item_name) {
       toast({ title: "Error", description: "Barcode and Product Name are required", variant: "destructive" });
       return;
     }
@@ -229,7 +247,7 @@ const NewSale = () => {
         iccid: newSim.iccid || null,
         batch_number: newSim.batch_number || null,
         expiry_date: newSim.expiry_date || null,
-        shop_id: userShopId,
+        shop_id: selectedShopId,
         status: "in_stock",
         registered_by: user?.id,
         registered_at: new Date().toISOString(),
@@ -301,11 +319,11 @@ const NewSale = () => {
   const calculateTotal = () => saleItems.reduce((sum, item) => sum + item.subtotal, 0);
 
   const handleSubmit = async () => {
-    if (saleItems.length === 0 || !user || !userShopId) return;
+    if (saleItems.length === 0 || !user || !selectedShopId) return;
 
     const { data: saleData, error: saleError } = await supabase
       .from("sales")
-      .insert({ agent_id: user.id, shop_id: userShopId, total_amount: calculateTotal(), payment_method: paymentMethod, notes: notes || null, status: "completed" })
+      .insert({ agent_id: user.id, shop_id: selectedShopId, total_amount: calculateTotal(), payment_method: paymentMethod, notes: notes || null, status: "completed" })
       .select()
       .single();
 
@@ -334,7 +352,7 @@ const NewSale = () => {
   };
 
   const handleCompleteSim = async () => {
-    if (!simCard || !user || !userShopId || !simInventoryId) {
+    if (!simCard || !user || !selectedShopId || !simInventoryId) {
       toast({ title: "Error", description: "Missing required data", variant: "destructive" });
       return;
     }
@@ -348,7 +366,7 @@ const NewSale = () => {
       .from("sales")
       .insert({
         agent_id: user.id,
-        shop_id: userShopId,
+        shop_id: selectedShopId,
         total_amount: 0,
         payment_method: "tracking",
         notes: `SIM Card Sale - Barcode: ${simCard.barcode}`,
@@ -456,6 +474,24 @@ const NewSale = () => {
           )}
         </div>
         <div className="px-4 pb-4 space-y-3">
+          {/* Shop selector for admins/managers */}
+          {(userRole === "admin" || userRole === "manager") && (
+            <div>
+              <Label className="text-primary-foreground/80 text-xs">Select Shop</Label>
+              <Select value={selectedShopId} onValueChange={setSelectedShopId}>
+                <SelectTrigger className="bg-primary-foreground/10 border-primary-foreground/20 text-primary-foreground">
+                  <SelectValue placeholder="Select shop..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {shops.map((shop) => (
+                    <SelectItem key={shop.id} value={shop.id}>
+                      {shop.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           <Tabs value={saleMode} onValueChange={(v: any) => setSaleMode(v)} className="w-full">
             <TabsList className="grid w-full grid-cols-2 bg-primary-foreground/10">
               <TabsTrigger value="accessory" className="data-[state=active]:bg-primary-foreground data-[state=active]:text-primary">

@@ -39,7 +39,7 @@ const App = () => (
               <Route path="/auth" element={<Auth />} />
               <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
               <Route path="/sales" element={<ProtectedRoute><Sales /></ProtectedRoute>} />
-              <Route path="/sales/new" element={<ProtectedRoute allowedRoles={["agent", "shop_manager"]}><NewSale /></ProtectedRoute>} />
+              <Route path="/sales/new" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager", "agent"]}><NewSale /></ProtectedRoute>} />
               <Route path="/reports" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager", "agent"]}><Reports /></ProtectedRoute>} />
               <Route path="/inventory" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager"]}><Inventory /></ProtectedRoute>} />
               <Route path="/inventory/low-stock" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager"]}><LowStockItems /></ProtectedRoute>} />

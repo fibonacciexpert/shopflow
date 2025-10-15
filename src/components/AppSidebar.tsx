@@ -48,7 +48,7 @@ const AppSidebar = () => {
   // Define menu items based on role
   const menuItems = [
     { title: "Dashboard", url: "/dashboard", icon: Home, roles: ["admin", "manager", "shop_manager", "agent"] },
-    { title: "New Sale", url: "/sales/new", icon: ShoppingCart, roles: ["agent", "shop_manager"] },
+    { title: "New Sale", url: "/sales/new", icon: ShoppingCart, roles: ["admin", "manager", "shop_manager", "agent"] },
     { title: "Sales", url: "/sales", icon: Package, roles: ["admin", "manager", "shop_manager", "agent"] },
     { title: "Reports", url: "/reports", icon: BarChart3, roles: ["admin", "manager", "shop_manager", "agent"] },
     { title: "Inventory", url: "/inventory", icon: Package, roles: ["admin", "manager", "shop_manager"] },
