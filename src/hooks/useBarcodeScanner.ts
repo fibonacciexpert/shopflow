@@ -10,6 +10,7 @@ export const useBarcodeScanner = ({ onScan, onError }: UsBarcodeScannerProps) =>
   const [isScanning, setIsScanning] = useState(false);
   const [hasCamera, setHasCamera] = useState(false);
   const scannerRef = useRef<Html5Qrcode | null>(null);
+  const hasScannedRef = useRef(false);
 
   useEffect(() => {
     // Initial camera check - don't show errors yet
@@ -25,6 +26,9 @@ export const useBarcodeScanner = ({ onScan, onError }: UsBarcodeScannerProps) =>
 
   const startScanning = async (elementId: string) => {
     if (isScanning) return;
+    
+    // Reset scan flag
+    hasScannedRef.current = false;
 
     // Always re-check cameras when user clicks scan
     try {
@@ -67,12 +71,16 @@ export const useBarcodeScanner = ({ onScan, onError }: UsBarcodeScannerProps) =>
           aspectRatio: 1.777778,
         },
         (decodedText, decodedResult) => {
-          // Stop scanner immediately after successful scan
+          // Prevent multiple scans
+          if (hasScannedRef.current) return;
+          hasScannedRef.current = true;
+          
+          // Stop scanner immediately
           stopScanning();
           
           onScan(decodedText, decodedResult.result.format?.formatName || "Unknown");
           
-          // Vibrate once (not continuously)
+          // Vibrate once
           if (navigator.vibrate) {
             navigator.vibrate(200);
           }
