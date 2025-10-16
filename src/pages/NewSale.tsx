@@ -38,6 +38,7 @@ interface SimCard {
   batch_number: string | null;
   status: string;
   expiry_date: string | null;
+  item_name: string | null;
 }
 
 const NewSale = () => {
@@ -71,6 +72,8 @@ const NewSale = () => {
     batch_number: "",
     expiry_date: "",
   });
+  const [showSimBrowser, setShowSimBrowser] = useState(false);
+  const [availableSims, setAvailableSims] = useState<SimCard[]>([]);
 
   useEffect(() => {
     // Fetch shops for admins/managers
@@ -88,6 +91,7 @@ const NewSale = () => {
       fetchInventory();
       fetchShopDetails();
       fetchSimInventory();
+      fetchAvailableSims();
     }
   }, [selectedShopId]);
 
@@ -159,6 +163,20 @@ const NewSale = () => {
     }
   };
 
+  const fetchAvailableSims = async () => {
+    if (!selectedShopId) return;
+    const { data } = await supabase
+      .from("sim_cards")
+      .select("*")
+      .eq("shop_id", selectedShopId)
+      .eq("status", "in_stock")
+      .order("created_at", { ascending: false });
+    
+    if (data) {
+      setAvailableSims(data);
+    }
+  };
+
   const handleBarcodeScanned = async (barcode: string) => {
     // Prevent duplicate scans within 2 seconds
     const now = Date.now();
@@ -218,8 +236,8 @@ const NewSale = () => {
   };
 
   const handleRegisterSim = async () => {
-    if (!selectedShopId || !newSim.barcode || !newSim.item_name) {
-      toast({ title: "Error", description: "Barcode and Product Name are required", variant: "destructive" });
+    if (!selectedShopId || !newSim.barcode) {
+      toast({ title: "Error", description: "Barcode is required", variant: "destructive" });
       return;
     }
 
@@ -233,7 +251,7 @@ const NewSale = () => {
     if (existingSim) {
       toast({ 
         title: "Duplicate Barcode", 
-        description: `This barcode is already registered as "${existingSim.item_name}" with status: ${existingSim.status}`, 
+        description: `This barcode is already registered${existingSim.item_name ? ` as "${existingSim.item_name}"` : ''} with status: ${existingSim.status}`, 
         variant: "destructive" 
       });
       return;
@@ -243,7 +261,7 @@ const NewSale = () => {
       .from("sim_cards")
       .insert({
         barcode: newSim.barcode,
-        item_name: newSim.item_name,
+        item_name: newSim.item_name || null,
         iccid: newSim.iccid || null,
         batch_number: newSim.batch_number || null,
         expiry_date: newSim.expiry_date || null,
@@ -275,7 +293,7 @@ const NewSale = () => {
     if (simData) {
       setSimCard(simData);
       setIsNewSim(false);
-      toast({ title: "Success", description: `SIM "${newSim.item_name}" registered successfully` });
+      toast({ title: "Success", description: `SIM registered successfully` });
     }
   };
 
@@ -415,6 +433,7 @@ const NewSale = () => {
     setSimCard(null);
     setIsNewSim(false);
     setNewSim({ barcode: "", item_name: "", iccid: "", batch_number: "", expiry_date: "" });
+    fetchAvailableSims(); // Refresh available SIMs
   };
 
   const totalItems = saleItems.reduce((sum, item) => sum + item.quantity, 0);
@@ -532,19 +551,30 @@ const NewSale = () => {
           </>
         ) : (
           <div className="max-w-2xl mx-auto space-y-6">
-            {!simCard && !isNewSim && (
+            {!simCard && !isNewSim && !showSimBrowser && (
               <Card className="p-8 text-center bg-gradient-to-br from-green-50 to-white border-green-200">
                 <Smartphone className="h-20 w-20 mx-auto mb-4 text-green-600" />
                 <h2 className="text-2xl font-bold mb-2">Scan SIM Barcode</h2>
                 <p className="text-muted-foreground mb-6">Use the scanner to track SIM card sales</p>
-                <Button 
-                  onClick={() => setShowScanner(true)} 
-                  size="lg" 
-                  className="w-full max-w-xs bg-green-600 hover:bg-green-700 text-lg h-14"
-                >
-                  <ScanBarcode className="h-6 w-6 mr-2" />
-                  Start Scanning
-                </Button>
+                <div className="space-y-3">
+                  <Button 
+                    onClick={() => setShowScanner(true)} 
+                    size="lg" 
+                    className="w-full max-w-xs bg-green-600 hover:bg-green-700 text-lg h-14"
+                  >
+                    <ScanBarcode className="h-6 w-6 mr-2" />
+                    Start Scanning
+                  </Button>
+                  <Button 
+                    onClick={() => setShowSimBrowser(true)} 
+                    size="lg" 
+                    variant="outline"
+                    className="w-full max-w-xs text-lg h-14"
+                  >
+                    <Package className="h-6 w-6 mr-2" />
+                    Browse SIM Cards ({availableSims.length})
+                  </Button>
+                </div>
                 <div className="mt-6 pt-6 border-t">
                   <Label className="text-sm font-medium">Or enter barcode manually</Label>
                   <div className="flex gap-2 mt-2">
@@ -578,6 +608,48 @@ const NewSale = () => {
                     )}
                   </div>
                 </div>
+              </Card>
+            )}
+
+            {showSimBrowser && !simCard && !isNewSim && (
+              <Card className="p-6">
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h3 className="font-bold text-lg">Available SIM Cards</h3>
+                    <p className="text-sm text-muted-foreground">Select a SIM to sell</p>
+                  </div>
+                  <Button variant="outline" onClick={() => setShowSimBrowser(false)}>
+                    Back
+                  </Button>
+                </div>
+                {availableSims.length === 0 ? (
+                  <div className="text-center py-8">
+                    <Package className="h-12 w-12 mx-auto mb-3 opacity-50" />
+                    <p className="text-muted-foreground">No SIM cards in stock</p>
+                  </div>
+                ) : (
+                  <div className="space-y-2 max-h-96 overflow-y-auto">
+                    {availableSims.map((sim) => (
+                      <Card 
+                        key={sim.id} 
+                        className="p-4 cursor-pointer hover:shadow-md transition-shadow"
+                        onClick={() => {
+                          setSimCard(sim);
+                          setShowSimBrowser(false);
+                        }}
+                      >
+                        <div className="flex justify-between items-start">
+                          <div>
+                            <p className="font-bold">{sim.item_name || "SIM Card"}</p>
+                            <p className="text-sm text-muted-foreground font-mono">{sim.barcode}</p>
+                            {sim.iccid && <p className="text-xs text-muted-foreground">ICCID: {sim.iccid}</p>}
+                          </div>
+                          <Badge variant="secondary">In Stock</Badge>
+                        </div>
+                      </Card>
+                    ))}
+                  </div>
+                )}
               </Card>
             )}
 

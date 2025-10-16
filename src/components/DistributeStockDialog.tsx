@@ -212,9 +212,18 @@ export const DistributeStockDialog = ({
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>
-            Distribute Stock - {productType === "accessory" ? "Accessories" : productType === "phone" ? "Phones" : "SIM Cards"}
+            {userRole === "shop_manager" ? "Add Stock" : "Distribute Stock"} - {productType === "accessory" ? "Accessories" : productType === "phone" ? "Phones" : "SIM Cards"}
           </DialogTitle>
         </DialogHeader>
+
+        {masterProducts.length === 0 && (
+          <div className="bg-orange-50 border border-orange-200 rounded-md p-4 mb-4">
+            <p className="text-sm text-orange-800">
+              <strong>No master products found.</strong> You need to create master products first before distributing stock.
+              Go to <strong>Admin → Products</strong> to add products to the catalog.
+            </p>
+          </div>
+        )}
 
         <div className="space-y-4">
           <div className="space-y-2">
@@ -224,14 +233,25 @@ export const DistributeStockDialog = ({
                 <SelectValue placeholder="Choose a product" />
               </SelectTrigger>
               <SelectContent>
-                {masterProducts.map(product => (
-                  <SelectItem key={product.id} value={product.id}>
-                    {product.name}
-                    {product.suggested_price && ` - ${product.suggested_price}`}
-                  </SelectItem>
-                ))}
+                {masterProducts.length === 0 ? (
+                  <div className="p-2 text-sm text-muted-foreground text-center">
+                    No products available. Create master products first.
+                  </div>
+                ) : (
+                  masterProducts.map(product => (
+                    <SelectItem key={product.id} value={product.id}>
+                      {product.name}
+                      {product.suggested_price && ` - ${product.suggested_price}`}
+                    </SelectItem>
+                  ))
+                )}
               </SelectContent>
             </Select>
+            {masterProducts.length === 0 && (
+              <p className="text-xs text-orange-600 mt-1">
+                ⚠️ Go to Admin → Products to create master products first
+              </p>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -241,11 +261,17 @@ export const DistributeStockDialog = ({
                 <SelectValue placeholder="Choose a shop" />
               </SelectTrigger>
               <SelectContent>
-                {availableShops.map(shop => (
-                  <SelectItem key={shop.id} value={shop.id}>
-                    {shop.name}
-                  </SelectItem>
-                ))}
+                {availableShops.length === 0 ? (
+                  <div className="p-2 text-sm text-muted-foreground text-center">
+                    No shops available
+                  </div>
+                ) : (
+                  availableShops.map(shop => (
+                    <SelectItem key={shop.id} value={shop.id}>
+                      {shop.name}
+                    </SelectItem>
+                  ))
+                )}
               </SelectContent>
             </Select>
           </div>
