@@ -185,14 +185,14 @@ const NewSale = () => {
   };
 
   const lookupSim = async (barcode: string) => {
-    if (!userShopId) return;
+    if (!selectedShopId) return;
 
     setLookingUp(true);
     const { data, error } = await supabase
       .from("sim_cards")
       .select("*")
       .eq("barcode", barcode)
-      .eq("shop_id", userShopId)
+      .eq("shop_id", selectedShopId)
       .maybeSingle();
 
     setLookingUp(false);

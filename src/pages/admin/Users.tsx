@@ -328,7 +328,9 @@ const Users = () => {
                     {(userRole === 'admin' || userRole === 'manager') && (
                       <SelectItem value="manager">Manager</SelectItem>
                     )}
-                    <SelectItem value="shop_manager">Shop Manager</SelectItem>
+                    {(userRole === 'admin' || userRole === 'manager') && (
+                      <SelectItem value="shop_manager">Shop Manager</SelectItem>
+                    )}
                     <SelectItem value="agent">Agent</SelectItem>
                   </SelectContent>
                 </Select>
@@ -463,7 +465,9 @@ const Users = () => {
                     {(userRole === 'admin' || userRole === 'manager') && (
                       <SelectItem value="manager">Manager</SelectItem>
                     )}
-                    <SelectItem value="shop_manager">Shop Manager</SelectItem>
+                    {(userRole === 'admin' || userRole === 'manager') && (
+                      <SelectItem value="shop_manager">Shop Manager</SelectItem>
+                    )}
                     <SelectItem value="agent">Agent</SelectItem>
                   </SelectContent>
                 </Select>

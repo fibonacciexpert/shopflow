@@ -40,8 +40,11 @@ export const LowStockAlerts = () => {
 
     const { data } = await query;
     
-    // Filter low stock items client-side (show only first 6 in horizontal view)
-    const lowStock = data?.filter(item => item.stock_quantity <= item.reorder_level) || [];
+    // Filter low stock items - items at or below reorder level
+    const lowStock = data?.filter(item => 
+      item.reorder_level != null && 
+      item.stock_quantity <= item.reorder_level
+    ) || [];
     setLowStockItems(lowStock);
     setLoading(false);
   };

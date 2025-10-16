@@ -373,7 +373,7 @@ const AccessoryInventoryContent = () => {
                 <>
                   <Button onClick={() => setShowDistributeDialog(true)}>
                     <TruckIcon className="h-4 w-4 mr-2" />
-                    Distribute Stock
+                    {userRole === "shop_manager" ? "Add Stock" : "Distribute Stock"}
                   </Button>
                   <Dialog open={showBulkImport} onOpenChange={setShowBulkImport}>
                     <DialogTrigger asChild>
