@@ -45,10 +45,10 @@ const App = () => (
               <Route path="/inventory" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager"]}><Inventory /></ProtectedRoute>} />
               <Route path="/inventory/low-stock" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager"]}><LowStockItems /></ProtectedRoute>} />
               <Route path="/admin/users" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager"]}><Users /></ProtectedRoute>} />
-              <Route path="/admin/shops" element={<ProtectedRoute allowedRoles={["admin"]}><Shops /></ProtectedRoute>} />
+              <Route path="/admin/shops" element={<ProtectedRoute allowedRoles={["admin", "manager"]}><Shops /></ProtectedRoute>} />
               <Route path="/admin/products" element={<ProtectedRoute allowedRoles={["admin", "manager"]}><Products /></ProtectedRoute>} />
               <Route path="/admin/products/guide" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager"]}><ProductsGuide /></ProtectedRoute>} />
-              <Route path="/admin/categories" element={<ProtectedRoute allowedRoles={["admin"]}><Categories /></ProtectedRoute>} />
+              <Route path="/admin/categories" element={<ProtectedRoute allowedRoles={["admin", "manager"]}><Categories /></ProtectedRoute>} />
               <Route path="/transfers" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager", "agent"]}><Transfers /></ProtectedRoute>} />
               <Route path="/activity" element={<ProtectedRoute allowedRoles={["admin", "manager"]}><ActivityMonitor /></ProtectedRoute>} />
               <Route path="/audit-logs" element={<ProtectedRoute allowedRoles={["admin"]}><AuditLogs /></ProtectedRoute>} />

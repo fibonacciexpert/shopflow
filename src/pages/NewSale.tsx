@@ -45,7 +45,7 @@ const NewSale = () => {
   const navigate = useNavigate();
   const { user, userShopId, userRole } = useAuth();
   const { toast } = useToast();
-  const [saleMode, setSaleMode] = useState<"accessory" | "sim">("accessory");
+  const [saleMode, setSaleMode] = useState<"accessory" | "sim" | "phone">("accessory");
   const [shops, setShops] = useState<{ id: string; name: string }[]>([]);
   const [selectedShopId, setSelectedShopId] = useState<string>(userShopId || "");
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
@@ -74,6 +74,10 @@ const NewSale = () => {
   });
   const [showSimBrowser, setShowSimBrowser] = useState(false);
   const [availableSims, setAvailableSims] = useState<SimCard[]>([]);
+  const [availablePhones, setAvailablePhones] = useState<any[]>([]);
+  const [selectedPhone, setSelectedPhone] = useState<any>(null);
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [categories, setCategories] = useState<any[]>([]);
 
   useEffect(() => {
     // Fetch shops for admins/managers
@@ -92,18 +96,26 @@ const NewSale = () => {
       fetchShopDetails();
       fetchSimInventory();
       fetchAvailableSims();
+      fetchAvailablePhones();
+      fetchCategories();
     }
   }, [selectedShopId]);
 
   useEffect(() => {
-    const filtered = inventory.filter(
+    let filtered = inventory.filter(
       (item) =>
         item.stock_quantity > 0 &&
         (item.item_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
           item.barcode?.includes(searchQuery))
     );
+    
+    // Apply category filter
+    if (categoryFilter !== "all") {
+      filtered = filtered.filter((item: any) => item.category_id === categoryFilter);
+    }
+    
     setFilteredInventory(filtered);
-  }, [searchQuery, inventory]);
+  }, [searchQuery, inventory, categoryFilter]);
 
   const fetchShops = async () => {
     const { data } = await supabase.from("shops").select("id, name").eq("status", "active");
@@ -174,6 +186,32 @@ const NewSale = () => {
     
     if (data) {
       setAvailableSims(data);
+    }
+  };
+
+  const fetchAvailablePhones = async () => {
+    if (!selectedShopId) return;
+    const { data } = await supabase
+      .from("phones")
+      .select("*, product_master_catalog(name, suggested_price)")
+      .eq("shop_id", selectedShopId)
+      .eq("status", "in_stock")
+      .order("created_at", { ascending: false });
+    
+    if (data) {
+      setAvailablePhones(data);
+    }
+  };
+
+  const fetchCategories = async () => {
+    const { data } = await supabase
+      .from("product_categories")
+      .select("*")
+      .eq("status", "active")
+      .order("sort_order");
+    
+    if (data) {
+      setCategories(data);
     }
   };
 
@@ -512,21 +550,40 @@ const NewSale = () => {
             </div>
           )}
           <Tabs value={saleMode} onValueChange={(v: any) => setSaleMode(v)} className="w-full">
-            <TabsList className="grid w-full grid-cols-2 bg-primary-foreground/10">
+            <TabsList className="grid w-full grid-cols-3 bg-primary-foreground/10">
               <TabsTrigger value="accessory" className="data-[state=active]:bg-primary-foreground data-[state=active]:text-primary">
-                <Package className="h-4 w-4 mr-2" />
-                Accessories
+                <Package className="h-4 w-4 mr-1" />
+                Items
+              </TabsTrigger>
+              <TabsTrigger value="phone" className="data-[state=active]:bg-primary-foreground data-[state=active]:text-primary">
+                <Smartphone className="h-4 w-4 mr-1" />
+                Phones
               </TabsTrigger>
               <TabsTrigger value="sim" className="data-[state=active]:bg-primary-foreground data-[state=active]:text-primary">
-                <Smartphone className="h-4 w-4 mr-2" />
-                SIM Cards
+                <Smartphone className="h-4 w-4 mr-1" />
+                SIMs
               </TabsTrigger>
             </TabsList>
           </Tabs>
           {saleMode === "accessory" && (
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-primary-foreground/60" />
-              <Input placeholder="Search..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-10 bg-primary-foreground/10 border-primary-foreground/20 text-primary-foreground placeholder:text-primary-foreground/60" />
+            <div className="space-y-2">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-primary-foreground/60" />
+                <Input placeholder="Search..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-10 bg-primary-foreground/10 border-primary-foreground/20 text-primary-foreground placeholder:text-primary-foreground/60" />
+              </div>
+              {categories.length > 0 && (
+                <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+                  <SelectTrigger className="bg-primary-foreground/10 border-primary-foreground/20 text-primary-foreground">
+                    <SelectValue placeholder="All Categories" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Categories</SelectItem>
+                    {categories.map((cat) => (
+                      <SelectItem key={cat.id} value={cat.id}>{cat.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
             </div>
           )}
         </div>
@@ -537,18 +594,138 @@ const NewSale = () => {
             {filteredInventory.length === 0 ? (
               <div className="text-center py-12"><Package className="h-16 w-16 mx-auto mb-3 opacity-50" /><p>No products</p></div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
                 {filteredInventory.map((item) => (
-                  <Card key={item.id} className="p-3 cursor-pointer hover:shadow-lg" onClick={() => addItemToCart(item)}>
-                    <div className="aspect-square bg-muted rounded-md mb-2 flex items-center justify-center"><Package className="h-12 w-12 text-muted-foreground" /></div>
-                    <h3 className="font-medium text-sm mb-1 line-clamp-2">{item.item_name}</h3>
-                    <p className="text-primary font-bold">{shopCurrency} {item.unit_price.toFixed(2)}</p>
-                    <Badge variant="secondary" className="mt-1 text-xs">{item.stock_quantity} in stock</Badge>
+                  <Card key={item.id} className="p-2 cursor-pointer hover:shadow-md transition-shadow" onClick={() => addItemToCart(item)}>
+                    <div className="aspect-square bg-muted rounded-md mb-1 flex items-center justify-center">
+                      <Package className="h-8 w-8 text-muted-foreground" />
+                    </div>
+                    <h3 className="font-medium text-xs mb-0.5 line-clamp-2">{item.item_name}</h3>
+                    <p className="text-primary font-bold text-sm">{shopCurrency} {item.unit_price.toFixed(2)}</p>
+                    <Badge variant="secondary" className="text-xs">{item.stock_quantity}</Badge>
                   </Card>
                 ))}
               </div>
             )}
           </>
+        ) : saleMode === "phone" ? (
+          <div className="max-w-2xl mx-auto">
+            {availablePhones.length === 0 ? (
+              <Card className="p-8 text-center">
+                <Smartphone className="h-16 w-16 mx-auto mb-3 opacity-50" />
+                <p className="text-muted-foreground">No phones available in stock</p>
+              </Card>
+            ) : (
+              <div className="space-y-3">
+                <h3 className="font-bold text-lg">Select Phone to Sell</h3>
+                <div className="grid gap-2">
+                  {availablePhones.map((phone) => (
+                    <Card 
+                      key={phone.id} 
+                      className="p-3 cursor-pointer hover:shadow-md transition-shadow"
+                      onClick={() => setSelectedPhone(phone)}
+                    >
+                      <div className="flex justify-between items-start">
+                        <div className="flex-1">
+                          <p className="font-bold text-sm">
+                            {phone.product_master_catalog?.name || phone.model || "Phone"}
+                          </p>
+                          <p className="text-xs text-muted-foreground font-mono">IMEI: {phone.imei}</p>
+                          {phone.serial_number && (
+                            <p className="text-xs text-muted-foreground">SN: {phone.serial_number}</p>
+                          )}
+                        </div>
+                        <div className="text-right">
+                          <Badge variant="secondary" className="text-xs">Available</Badge>
+                          {phone.product_master_catalog?.suggested_price && (
+                            <p className="text-xs text-primary font-bold mt-1">
+                              {shopCurrency} {phone.product_master_catalog.suggested_price}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+            )}
+            
+            {selectedPhone && (
+              <Card className="mt-4 p-6 border-green-300 bg-green-50">
+                <h3 className="font-bold text-lg mb-4">Confirm Phone Sale</h3>
+                <div className="space-y-2 bg-white p-4 rounded-lg mb-4">
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">Model:</span>
+                    <span className="font-medium">
+                      {selectedPhone.product_master_catalog?.name || selectedPhone.model || "N/A"}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">IMEI:</span>
+                    <span className="font-mono">{selectedPhone.imei}</span>
+                  </div>
+                  {selectedPhone.serial_number && (
+                    <div className="flex justify-between text-sm">
+                      <span className="text-muted-foreground">Serial:</span>
+                      <span className="font-mono">{selectedPhone.serial_number}</span>
+                    </div>
+                  )}
+                </div>
+                <Button 
+                  onClick={async () => {
+                    // Handle phone sale similar to SIM
+                    if (!user || !selectedShopId) return;
+                    
+                    const { data: saleData, error: saleError } = await supabase
+                      .from("sales")
+                      .insert({
+                        agent_id: user.id,
+                        shop_id: selectedShopId,
+                        total_amount: selectedPhone.product_master_catalog?.suggested_price || 0,
+                        payment_method: "cash",
+                        notes: `Phone Sale - IMEI: ${selectedPhone.imei}`,
+                        status: "completed",
+                      })
+                      .select()
+                      .single();
+
+                    if (saleError || !saleData) {
+                      toast({ title: "Error", description: "Failed to create sale", variant: "destructive" });
+                      return;
+                    }
+
+                    const { error: updateError } = await supabase
+                      .from("phones")
+                      .update({
+                        status: "sold",
+                        sold_in_sale_id: saleData.id,
+                      })
+                      .eq("id", selectedPhone.id);
+
+                    if (updateError) {
+                      toast({ title: "Error", description: "Failed to update phone status", variant: "destructive" });
+                      return;
+                    }
+
+                    toast({ title: "Success", description: "Phone sold successfully" });
+                    setSelectedPhone(null);
+                    fetchAvailablePhones();
+                  }}
+                  className="w-full bg-green-600 hover:bg-green-700 text-lg h-12"
+                >
+                  <CheckCircle className="h-5 w-5 mr-2" />
+                  Complete Sale
+                </Button>
+                <Button 
+                  variant="outline" 
+                  onClick={() => setSelectedPhone(null)}
+                  className="w-full mt-2"
+                >
+                  Cancel
+                </Button>
+              </Card>
+            )}
+          </div>
         ) : (
           <div className="max-w-2xl mx-auto space-y-6">
             {!simCard && !isNewSim && !showSimBrowser && (

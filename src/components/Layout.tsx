@@ -3,13 +3,24 @@ import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import AppSidebar from "./AppSidebar";
 import BottomNav from "./BottomNav";
 import { useAuth } from "@/hooks/useAuth";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { Button } from "@/components/ui/button";
+import { User, LogOut, Key } from "lucide-react";
+import ChangePasswordDialog from "@/components/ChangePasswordDialog";
+import { useNavigate } from "react-router-dom";
 
 interface LayoutProps {
   children: ReactNode;
 }
 
 const Layout = ({ children }: LayoutProps) => {
-  const { user } = useAuth();
+  const { user, signOut } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = async () => {
+    await signOut();
+    navigate("/auth");
+  };
 
   if (!user) {
     return <main className="flex-1 p-4 md:p-6">{children}</main>;
@@ -31,8 +42,23 @@ const Layout = ({ children }: LayoutProps) => {
           
           {/* Mobile header */}
           {user && (
-            <header className="sticky top-0 z-10 flex md:hidden h-14 items-center border-b bg-background px-4">
+            <header className="sticky top-0 z-10 flex md:hidden h-14 items-center justify-between border-b bg-background px-4">
               <h1 className="text-lg font-semibold">ShopFlow</h1>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" className="h-9 w-9">
+                    <User className="h-5 w-5" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  <ChangePasswordDialog />
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={handleLogout}>
+                    <LogOut className="mr-2 h-4 w-4" />
+                    Logout
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </header>
           )}
           

@@ -50,6 +50,8 @@ const PhoneInventoryContent = () => {
   const [masterProducts, setMasterProducts] = useState<MasterProduct[]>([]);
   const [selectedShop, setSelectedShop] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [categories, setCategories] = useState<any[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(true);
   const [showBulkImport, setShowBulkImport] = useState(false);
@@ -69,6 +71,7 @@ const PhoneInventoryContent = () => {
   useEffect(() => {
     fetchData();
     fetchMasterProducts();
+    fetchCategories();
   }, [userShopId, userRole]);
 
   const fetchMasterProducts = async () => {
@@ -78,6 +81,18 @@ const PhoneInventoryContent = () => {
       .eq("status", "active")
       .eq("product_type", "phone");
     setMasterProducts(data || []);
+  };
+
+  const fetchCategories = async () => {
+    const { data } = await supabase
+      .from("product_categories")
+      .select("*")
+      .eq("status", "active")
+      .order("sort_order");
+    
+    if (data) {
+      setCategories(data);
+    }
   };
 
   const fetchData = async () => {
@@ -154,7 +169,8 @@ const PhoneInventoryContent = () => {
       phone.model?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       phone.serial_number?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       phone.product_master_catalog?.name?.toLowerCase().includes(searchTerm.toLowerCase());
-    return matchesShop && matchesStatus && matchesSearch;
+    const matchesCategory = categoryFilter === "all" || (phone as any).master_product_id === categoryFilter;
+    return matchesShop && matchesStatus && matchesSearch && matchesCategory;
   });
 
   const stats = {

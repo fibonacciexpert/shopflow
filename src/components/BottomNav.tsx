@@ -9,7 +9,7 @@ const BottomNav = () => {
 
   const navItems = [
     { path: "/dashboard", icon: Home, label: "Home", roles: ["admin", "manager", "shop_manager", "agent"] },
-    { path: "/sales/new", icon: ShoppingCart, label: "Sell", roles: ["agent", "shop_manager"], primary: true },
+    { path: "/sales/new", icon: ShoppingCart, label: "Sell", roles: ["admin", "manager", "shop_manager", "agent"], primary: true },
     { path: "/sales", icon: Package, label: "Sales", roles: ["admin", "manager", "shop_manager", "agent"] },
     { path: "/reports", icon: BarChart3, label: "Reports", roles: ["admin", "manager", "shop_manager", "agent"] },
   ];

@@ -78,6 +78,8 @@ const AccessoryInventoryContent = () => {
   const [shops, setShops] = useState<Shop[]>([]);
   const [selectedShop, setSelectedShop] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [categories, setCategories] = useState<any[]>([]);
   const [masterProducts, setMasterProducts] = useState<MasterProduct[]>([]);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
@@ -91,6 +93,7 @@ const AccessoryInventoryContent = () => {
   useEffect(() => {
     fetchShops();
     fetchMasterProducts();
+    fetchCategories();
   }, [userRole, userShopId]);
 
   useEffect(() => {
@@ -115,6 +118,18 @@ const AccessoryInventoryContent = () => {
       .eq("status", "active")
       .eq("product_type", "accessory");
     setMasterProducts(data || []);
+  };
+
+  const fetchCategories = async () => {
+    const { data } = await supabase
+      .from("product_categories")
+      .select("*")
+      .eq("status", "active")
+      .order("sort_order");
+    
+    if (data) {
+      setCategories(data);
+    }
   };
 
   const fetchInventory = async () => {
@@ -282,7 +297,8 @@ const AccessoryInventoryContent = () => {
       (statusFilter === "out_of_stock" && item.stock_quantity === 0) ||
       (statusFilter === "low_stock" && item.stock_quantity <= item.reorder_level && item.stock_quantity > 0) ||
       (statusFilter === "in_stock" && item.stock_quantity > item.reorder_level);
-    return matchesShop && matchesSearch && matchesStatus;
+    const matchesCategory = categoryFilter === "all" || (item as any).category_id === categoryFilter;
+    return matchesShop && matchesSearch && matchesStatus && matchesCategory;
   });
 
   const stats = {
@@ -325,7 +341,7 @@ const AccessoryInventoryContent = () => {
             <CardTitle>Filters</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className="grid gap-4 md:grid-cols-4">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
@@ -361,6 +377,19 @@ const AccessoryInventoryContent = () => {
                   <SelectItem value="out_of_stock">Out of Stock</SelectItem>
                 </SelectContent>
               </Select>
+              {categories.length > 0 && (
+                <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="All Categories" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Categories</SelectItem>
+                    {categories.map((cat) => (
+                      <SelectItem key={cat.id} value={cat.id}>{cat.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
             </div>
           </CardContent>
         </Card>
