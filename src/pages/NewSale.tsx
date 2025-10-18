@@ -24,11 +24,14 @@ interface InventoryItem {
 }
 
 interface SaleItem {
-  inventoryId: string;
+  inventoryId?: string;
+  phoneId?: string;
+  itemType: "accessory" | "phone";
   name: string;
   quantity: number;
   price: number;
   subtotal: number;
+  imei?: string; // For phones
 }
 
 interface SimCard {
@@ -346,12 +349,34 @@ const NewSale = () => {
     } else {
       setSaleItems([...saleItems, {
         inventoryId: item.id,
+        itemType: "accessory",
         name: item.item_name,
         quantity: 1,
         price: item.unit_price,
         subtotal: item.unit_price,
       }]);
     }
+  };
+
+  const addPhoneToCart = (phone: any) => {
+    const existing = saleItems.find((s) => s.phoneId === phone.id);
+    if (existing) {
+      toast({ title: "Already in cart", description: "This phone is already added", variant: "destructive" });
+      return;
+    }
+    
+    const price = phone.product_master_catalog?.suggested_price || 0;
+    setSaleItems([...saleItems, {
+      phoneId: phone.id,
+      itemType: "phone",
+      name: phone.product_master_catalog?.name || phone.model || "Phone",
+      quantity: 1,
+      price: price,
+      subtotal: price,
+      imei: phone.imei,
+    }]);
+    
+    toast({ title: "Added to cart", description: phone.product_master_catalog?.name || "Phone" });
   };
 
   const updateQuantity = (inventoryId: string, newQty: number) => {
@@ -368,8 +393,8 @@ const NewSale = () => {
     setSaleItems(saleItems.map((s) => s.inventoryId === inventoryId ? { ...s, quantity: newQty, subtotal: s.price * newQty } : s));
   };
 
-  const removeItem = (inventoryId: string) => {
-    setSaleItems(saleItems.filter((s) => s.inventoryId !== inventoryId));
+  const removeItem = (itemId: string) => {
+    setSaleItems(saleItems.filter((s) => s.inventoryId !== itemId && s.phoneId !== itemId));
   };
 
   const calculateTotal = () => saleItems.reduce((sum, item) => sum + item.subtotal, 0);
@@ -388,22 +413,61 @@ const NewSale = () => {
       return;
     }
 
-    const salesItemsData = saleItems.map((item) => ({
-      sale_id: saleData.id,
-      inventory_id: item.inventoryId,
-      item_name: item.name,
-      quantity: item.quantity,
-      unit_price: item.price,
-      subtotal: item.subtotal,
-    }));
+    // Process accessory items
+    const accessoryItems = saleItems.filter(item => item.itemType === "accessory");
+    if (accessoryItems.length > 0) {
+      const salesItemsData = accessoryItems.map((item) => ({
+        sale_id: saleData.id,
+        inventory_id: item.inventoryId,
+        item_name: item.name,
+        quantity: item.quantity,
+        unit_price: item.price,
+        subtotal: item.subtotal,
+      }));
 
-    const { error: itemsError } = await supabase.from("sales_items").insert(salesItemsData);
-    if (itemsError) {
-      toast({ title: "Error", variant: "destructive" });
-      return;
+      const { error: itemsError } = await supabase.from("sales_items").insert(salesItemsData);
+      if (itemsError) {
+        toast({ title: "Error", description: "Failed to add accessory items", variant: "destructive" });
+        return;
+      }
+    }
+
+    // Process phone items
+    const phoneItems = saleItems.filter(item => item.itemType === "phone");
+    for (const phoneItem of phoneItems) {
+      // Create sales item for phone
+      const { error: itemError } = await supabase.from("sales_items").insert({
+        sale_id: saleData.id,
+        item_name: `${phoneItem.name} - IMEI: ${phoneItem.imei}`,
+        quantity: 1,
+        unit_price: phoneItem.price,
+        subtotal: phoneItem.subtotal,
+      });
+
+      if (itemError) {
+        toast({ title: "Error", description: "Failed to add phone item", variant: "destructive" });
+        continue;
+      }
+
+      // Update phone status
+      const { error: updateError } = await supabase
+        .from("phones")
+        .update({
+          status: "sold",
+          sold_in_sale_id: saleData.id,
+        })
+        .eq("id", phoneItem.phoneId);
+
+      if (updateError) {
+        console.error("Failed to update phone status:", updateError);
+      }
     }
 
     toast({ title: "Success", description: `Sale completed: ${shopCurrency} ${calculateTotal().toFixed(2)}` });
+    setSaleItems([]);
+    setNotes("");
+    fetchInventory();
+    fetchAvailablePhones();
     navigate("/sales");
   };
 
@@ -484,7 +548,7 @@ const NewSale = () => {
             <Button variant="ghost" size="icon" onClick={() => navigate("/sales")} className="text-primary-foreground"><ArrowLeft className="h-5 w-5" /></Button>
             <h1 className="text-xl font-bold">New Sale</h1>
           </div>
-          {saleMode === "accessory" && (
+          {(saleMode === "accessory" || saleMode === "phone") && (
           <Sheet open={cartOpen} onOpenChange={setCartOpen}>
             <SheetTrigger asChild>
               <Button variant="secondary" size="sm" className="relative">
@@ -501,17 +565,25 @@ const NewSale = () => {
                   <>
                     <div className="space-y-3 max-h-[40vh] overflow-y-auto">
                       {saleItems.map((item) => (
-                        <Card key={item.inventoryId} className="p-3">
+                        <Card key={item.inventoryId || item.phoneId} className="p-3">
                           <div className="flex items-start justify-between mb-2">
-                            <div><p className="font-medium">{item.name}</p><p className="text-sm text-muted-foreground">{shopCurrency} {item.price.toFixed(2)}</p></div>
-                            <Button variant="ghost" size="icon" onClick={() => removeItem(item.inventoryId)} className="h-8 w-8"><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                            <div>
+                              <p className="font-medium">{item.name}</p>
+                              {item.imei && <p className="text-xs text-muted-foreground font-mono">IMEI: {item.imei}</p>}
+                              <p className="text-sm text-muted-foreground">{shopCurrency} {item.price.toFixed(2)}</p>
+                            </div>
+                            <Button variant="ghost" size="icon" onClick={() => removeItem(item.inventoryId || item.phoneId || "")} className="h-8 w-8"><Trash2 className="h-4 w-4 text-destructive" /></Button>
                           </div>
                           <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                              <Button variant="outline" size="icon" onClick={() => updateQuantity(item.inventoryId, item.quantity - 1)} className="h-8 w-8"><Minus className="h-4 w-4" /></Button>
-                              <span className="w-10 text-center font-medium">{item.quantity}</span>
-                              <Button variant="outline" size="icon" onClick={() => updateQuantity(item.inventoryId, item.quantity + 1)} className="h-8 w-8"><Plus className="h-4 w-4" /></Button>
-                            </div>
+                            {item.itemType === "accessory" ? (
+                              <div className="flex items-center gap-2">
+                                <Button variant="outline" size="icon" onClick={() => updateQuantity(item.inventoryId || "", item.quantity - 1)} className="h-8 w-8"><Minus className="h-4 w-4" /></Button>
+                                <span className="w-10 text-center font-medium">{item.quantity}</span>
+                                <Button variant="outline" size="icon" onClick={() => updateQuantity(item.inventoryId || "", item.quantity + 1)} className="h-8 w-8"><Plus className="h-4 w-4" /></Button>
+                              </div>
+                            ) : (
+                              <Badge variant="secondary">Qty: {item.quantity}</Badge>
+                            )}
                             <p className="font-bold">{shopCurrency} {item.subtotal.toFixed(2)}</p>
                           </div>
                         </Card>
@@ -609,123 +681,31 @@ const NewSale = () => {
             )}
           </>
         ) : saleMode === "phone" ? (
-          <div className="max-w-2xl mx-auto">
+          <>
             {availablePhones.length === 0 ? (
-              <Card className="p-8 text-center">
-                <Smartphone className="h-16 w-16 mx-auto mb-3 opacity-50" />
-                <p className="text-muted-foreground">No phones available in stock</p>
-              </Card>
+              <div className="text-center py-12"><Smartphone className="h-16 w-16 mx-auto mb-3 opacity-50" /><p>No phones available</p></div>
             ) : (
-              <div className="space-y-3">
-                <h3 className="font-bold text-lg">Select Phone to Sell</h3>
-                <div className="grid gap-2">
-                  {availablePhones.map((phone) => (
-                    <Card 
-                      key={phone.id} 
-                      className="p-3 cursor-pointer hover:shadow-md transition-shadow"
-                      onClick={() => setSelectedPhone(phone)}
-                    >
-                      <div className="flex justify-between items-start">
-                        <div className="flex-1">
-                          <p className="font-bold text-sm">
-                            {phone.product_master_catalog?.name || phone.model || "Phone"}
-                          </p>
-                          <p className="text-xs text-muted-foreground font-mono">IMEI: {phone.imei}</p>
-                          {phone.serial_number && (
-                            <p className="text-xs text-muted-foreground">SN: {phone.serial_number}</p>
-                          )}
-                        </div>
-                        <div className="text-right">
-                          <Badge variant="secondary" className="text-xs">Available</Badge>
-                          {phone.product_master_catalog?.suggested_price && (
-                            <p className="text-xs text-primary font-bold mt-1">
-                              {shopCurrency} {phone.product_master_catalog.suggested_price}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    </Card>
-                  ))}
-                </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {availablePhones.map((phone) => (
+                  <Card key={phone.id} className="p-3 cursor-pointer hover:shadow-md transition-shadow" onClick={() => addPhoneToCart(phone)}>
+                    <div className="aspect-square bg-muted rounded-md mb-2 flex items-center justify-center">
+                      <Smartphone className="h-12 w-12 text-muted-foreground" />
+                    </div>
+                    <h3 className="font-medium text-sm mb-1 line-clamp-2">
+                      {phone.product_master_catalog?.name || phone.model || "Phone"}
+                    </h3>
+                    <p className="text-xs text-muted-foreground font-mono mb-1">IMEI: {phone.imei}</p>
+                    {phone.product_master_catalog?.suggested_price && (
+                      <p className="text-primary font-bold text-sm">
+                        {shopCurrency} {phone.product_master_catalog.suggested_price}
+                      </p>
+                    )}
+                    <Badge variant="secondary" className="text-xs mt-1">Available</Badge>
+                  </Card>
+                ))}
               </div>
             )}
-            
-            {selectedPhone && (
-              <Card className="mt-4 p-6 border-green-300 bg-green-50">
-                <h3 className="font-bold text-lg mb-4">Confirm Phone Sale</h3>
-                <div className="space-y-2 bg-white p-4 rounded-lg mb-4">
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Model:</span>
-                    <span className="font-medium">
-                      {selectedPhone.product_master_catalog?.name || selectedPhone.model || "N/A"}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">IMEI:</span>
-                    <span className="font-mono">{selectedPhone.imei}</span>
-                  </div>
-                  {selectedPhone.serial_number && (
-                    <div className="flex justify-between text-sm">
-                      <span className="text-muted-foreground">Serial:</span>
-                      <span className="font-mono">{selectedPhone.serial_number}</span>
-                    </div>
-                  )}
-                </div>
-                <Button 
-                  onClick={async () => {
-                    // Handle phone sale similar to SIM
-                    if (!user || !selectedShopId) return;
-                    
-                    const { data: saleData, error: saleError } = await supabase
-                      .from("sales")
-                      .insert({
-                        agent_id: user.id,
-                        shop_id: selectedShopId,
-                        total_amount: selectedPhone.product_master_catalog?.suggested_price || 0,
-                        payment_method: "cash",
-                        notes: `Phone Sale - IMEI: ${selectedPhone.imei}`,
-                        status: "completed",
-                      })
-                      .select()
-                      .single();
-
-                    if (saleError || !saleData) {
-                      toast({ title: "Error", description: "Failed to create sale", variant: "destructive" });
-                      return;
-                    }
-
-                    const { error: updateError } = await supabase
-                      .from("phones")
-                      .update({
-                        status: "sold",
-                        sold_in_sale_id: saleData.id,
-                      })
-                      .eq("id", selectedPhone.id);
-
-                    if (updateError) {
-                      toast({ title: "Error", description: "Failed to update phone status", variant: "destructive" });
-                      return;
-                    }
-
-                    toast({ title: "Success", description: "Phone sold successfully" });
-                    setSelectedPhone(null);
-                    fetchAvailablePhones();
-                  }}
-                  className="w-full bg-green-600 hover:bg-green-700 text-lg h-12"
-                >
-                  <CheckCircle className="h-5 w-5 mr-2" />
-                  Complete Sale
-                </Button>
-                <Button 
-                  variant="outline" 
-                  onClick={() => setSelectedPhone(null)}
-                  className="w-full mt-2"
-                >
-                  Cancel
-                </Button>
-              </Card>
-            )}
-          </div>
+          </>
         ) : (
           <div className="max-w-2xl mx-auto space-y-6">
             {!simCard && !isNewSim && !showSimBrowser && (
