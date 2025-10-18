@@ -55,9 +55,9 @@ const AppSidebar = () => {
     { title: "Transfers", url: "/transfers", icon: ArrowRightLeft, roles: ["admin", "manager", "shop_manager", "agent"] },
     { title: "Activity", url: "/activity", icon: Activity, roles: ["admin", "manager"] },
     { title: "Users", url: "/admin/users", icon: Users, roles: ["admin", "manager", "shop_manager"] },
-    { title: "Shops", url: "/admin/shops", icon: Store, roles: ["admin"] },
+    { title: "Shops", url: "/admin/shops", icon: Store, roles: ["admin", "manager"] },
     { title: "Products", url: "/admin/products", icon: Package2, roles: ["admin", "manager"] },
-    { title: "Categories", url: "/admin/categories", icon: FolderTree, roles: ["admin"] },
+    { title: "Categories", url: "/admin/categories", icon: FolderTree, roles: ["admin", "manager"] },
     { title: "Audit Logs", url: "/audit-logs", icon: FileText, roles: ["admin"] },
   ];
 
