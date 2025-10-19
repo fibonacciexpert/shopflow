@@ -15,10 +15,11 @@ import { Activity, TrendingUp, Package } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
 interface LoginHistory {
-  id: string;
-  timestamp: string;
-  msg: string;
-  level: string;
+  user_id: string;
+  user_email: string;
+  user_name: string;
+  login_time: string;
+  login_method: string;
 }
 
 interface SalesPerformance {
@@ -54,10 +55,11 @@ const ActivityMonitor = () => {
   }, []);
 
   const fetchLoginHistory = async () => {
-    // Login history would require analytics access
-    // For now, we'll show a placeholder
-    // In production, you'd query the auth.audit_log_entries table via a database function
-    setLoginHistory([]);
+    const { data, error } = await supabase.rpc('get_recent_login_history', { limit_count: 50 });
+    
+    if (!error && data) {
+      setLoginHistory(data);
+    }
   };
 
   const fetchSalesPerformance = async () => {
@@ -264,28 +266,28 @@ const ActivityMonitor = () => {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Event</TableHead>
-                    <TableHead>Level</TableHead>
-                    <TableHead>Timestamp</TableHead>
+                    <TableHead>User</TableHead>
+                    <TableHead>Email</TableHead>
+                    <TableHead>Login Method</TableHead>
+                    <TableHead>Last Login</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {loginHistory.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={3} className="text-center text-muted-foreground">
+                      <TableCell colSpan={4} className="text-center text-muted-foreground">
                         No login history available
                       </TableCell>
                     </TableRow>
                   ) : (
                     loginHistory.map((log) => (
-                      <TableRow key={log.id}>
-                        <TableCell className="max-w-md truncate">{log.msg}</TableCell>
+                      <TableRow key={log.user_id}>
+                        <TableCell className="font-medium">{log.user_name}</TableCell>
+                        <TableCell>{log.user_email}</TableCell>
                         <TableCell>
-                          <Badge variant={log.level === "error" ? "destructive" : "outline"}>
-                            {log.level}
-                          </Badge>
+                          <Badge variant="outline">{log.login_method}</Badge>
                         </TableCell>
-                        <TableCell>{new Date(log.timestamp).toLocaleString()}</TableCell>
+                        <TableCell>{new Date(log.login_time).toLocaleString()}</TableCell>
                       </TableRow>
                     ))
                   )}

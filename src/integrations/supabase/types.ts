@@ -879,6 +879,16 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      get_recent_login_history: {
+        Args: { limit_count?: number }
+        Returns: {
+          login_method: string
+          login_time: string
+          user_email: string
+          user_id: string
+          user_name: string
+        }[]
+      }
       get_user_shop_id: {
         Args: { _user_id: string }
         Returns: string
