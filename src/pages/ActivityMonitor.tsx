@@ -57,7 +57,12 @@ const ActivityMonitor = () => {
   const fetchLoginHistory = async () => {
     const { data, error } = await supabase.rpc('get_recent_login_history', { limit_count: 50 });
     
-    if (!error && data) {
+    if (error) {
+      console.error('Login history error:', error);
+      return;
+    }
+    
+    if (data) {
       setLoginHistory(data);
     }
   };
@@ -71,7 +76,12 @@ const ActivityMonitor = () => {
         profiles!sales_agent_id_fkey(full_name)
       `);
 
-    if (!error && data) {
+    if (error) {
+      console.error('Sales performance error:', error);
+      return;
+    }
+
+    if (data) {
       // Group by user
       const performance: { [key: string]: SalesPerformance } = {};
       
