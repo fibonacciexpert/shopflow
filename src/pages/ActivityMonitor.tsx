@@ -68,20 +68,29 @@ const ActivityMonitor = () => {
   };
 
   const fetchSalesPerformance = async () => {
-    const { data, error } = await supabase
+    const { data: salesData, error } = await supabase
       .from("sales")
-      .select(`
-        agent_id,
-        total_amount,
-        profiles!sales_agent_id_fkey(full_name)
-      `);
+      .select("agent_id, total_amount");
 
     if (error) {
       console.error('Sales performance error:', error);
       return;
     }
 
-    if (data) {
+    if (salesData) {
+      // Get unique agent IDs
+      const agentIds = [...new Set(salesData.map(s => s.agent_id))];
+      
+      // Fetch agent profiles
+      const { data: profiles } = await supabase
+        .from("profiles")
+        .select("id, full_name")
+        .in("id", agentIds);
+
+      const profileMap = new Map(profiles?.map(p => [p.id, p.full_name]) || []);
+      
+      // Group by agent
+      const data = salesData;
       // Group by user
       const performance: { [key: string]: SalesPerformance } = {};
       
@@ -90,7 +99,7 @@ const ActivityMonitor = () => {
         if (!performance[userId]) {
           performance[userId] = {
             user_id: userId,
-            user_name: sale.profiles?.full_name || "Unknown",
+            user_name: profileMap.get(userId) || "Unknown",
             total_sales: 0,
             total_amount: 0,
             avg_sale: 0,
