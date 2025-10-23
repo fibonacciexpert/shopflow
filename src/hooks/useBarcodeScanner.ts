@@ -27,7 +27,7 @@ export const useBarcodeScanner = ({ onScan, onError }: UsBarcodeScannerProps) =>
 
   const startScanning = async (elementId: string) => {
     if (isScanning) return;
-    
+
     // Reset scan flag
     hasScannedRef.current = false;
 
@@ -41,7 +41,7 @@ export const useBarcodeScanner = ({ onScan, onError }: UsBarcodeScannerProps) =>
       setHasCamera(true);
     } catch (err: any) {
       console.error("Camera access error:", err);
-      
+
       // Provide specific error messages based on error type
       if (err.name === "NotAllowedError") {
         onError?.("Camera permission denied. Please enable camera in your browser settings and try again.");
@@ -66,7 +66,7 @@ export const useBarcodeScanner = ({ onScan, onError }: UsBarcodeScannerProps) =>
             const qrboxSize = Math.floor(minEdge * 0.6);
             return {
               width: qrboxSize,
-              height: qrboxSize
+              height: qrboxSize,
             };
           },
           aspectRatio: 1.777778,
@@ -75,12 +75,12 @@ export const useBarcodeScanner = ({ onScan, onError }: UsBarcodeScannerProps) =>
           // Prevent multiple scans
           if (hasScannedRef.current) return;
           hasScannedRef.current = true;
-          
+
           // Stop scanner immediately
           stopScanning();
-          
+
           onScan(decodedText, decodedResult.result.format?.formatName || "Unknown");
-          
+
           // Vibrate once
           if (navigator.vibrate) {
             navigator.vibrate(200);
@@ -91,7 +91,7 @@ export const useBarcodeScanner = ({ onScan, onError }: UsBarcodeScannerProps) =>
           if (!errorMessage.includes("No MultiFormat Readers were able")) {
             console.warn("Scan error:", errorMessage);
           }
-        }
+        },
       );
 
       setIsScanning(true);
@@ -103,20 +103,36 @@ export const useBarcodeScanner = ({ onScan, onError }: UsBarcodeScannerProps) =>
   };
 
   const stopScanning = async () => {
-    if (!scannerRef.current) return;
+    const scanner = scannerRef.current;
+    if (!scanner) return;
 
     try {
-      if (isScanning) {
-        await scannerRef.current.stop();
+      // Always try stopping, even if state says otherwise
+      try {
+        await scanner.stop();
+      } catch (err) {
+        console.warn("Stop error (ignored):", err);
       }
-      // Important: Clear the instance to fully release the camera
-      await scannerRef.current.clear();
+
+      // Always clear the instance
+      try {
+        await scanner.clear();
+      } catch (err) {
+        console.warn("Clear error (ignored):", err);
+      }
+
+      // Also manually stop all media tracks just in case
+      const video = document.querySelector("#barcode-scanner video") as HTMLVideoElement;
+      if (video?.srcObject) {
+        const stream = video.srcObject as MediaStream;
+        stream.getTracks().forEach((track) => track.stop());
+      }
     } catch (err) {
-      console.error("Failed to stop/clear scanner:", err);
+      console.error("Failed to stop scanner:", err);
     } finally {
       scannerRef.current = null;
       setIsScanning(false);
-      setTorchOn(false); // Reset torch state
+      setTorchOn(false);
     }
   };
 
@@ -128,9 +144,9 @@ export const useBarcodeScanner = ({ onScan, onError }: UsBarcodeScannerProps) =>
 
     try {
       const newTorchState = !torchOn;
-      
+
       // Access the video element to get the MediaStream
-      const videoElement = document.querySelector('#barcode-scanner video') as HTMLVideoElement;
+      const videoElement = document.querySelector("#barcode-scanner video") as HTMLVideoElement;
       if (!videoElement || !videoElement.srcObject) {
         onError?.("Camera stream not available");
         return;
@@ -138,7 +154,7 @@ export const useBarcodeScanner = ({ onScan, onError }: UsBarcodeScannerProps) =>
 
       const stream = videoElement.srcObject as MediaStream;
       const track = stream.getVideoTracks()[0];
-      
+
       // Check if torch is supported
       const capabilities = track.getCapabilities() as any;
       if (!capabilities.torch) {
@@ -148,11 +164,11 @@ export const useBarcodeScanner = ({ onScan, onError }: UsBarcodeScannerProps) =>
 
       // Apply torch constraint
       await track.applyConstraints({
-        advanced: [{ torch: newTorchState } as any]
+        advanced: [{ torch: newTorchState } as any],
       });
-      
+
       setTorchOn(newTorchState);
-      
+
       // Vibrate for feedback
       if (navigator.vibrate) {
         navigator.vibrate(50);
