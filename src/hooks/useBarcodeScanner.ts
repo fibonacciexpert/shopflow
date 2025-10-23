@@ -9,6 +9,7 @@ interface UsBarcodeScannerProps {
 export const useBarcodeScanner = ({ onScan, onError }: UsBarcodeScannerProps) => {
   const [isScanning, setIsScanning] = useState(false);
   const [hasCamera, setHasCamera] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const hasScannedRef = useRef(false);
 
@@ -102,26 +103,79 @@ export const useBarcodeScanner = ({ onScan, onError }: UsBarcodeScannerProps) =>
   };
 
   const stopScanning = async () => {
-    if (!scannerRef.current || !isScanning) return;
+    if (!scannerRef.current) return;
 
     try {
-      await scannerRef.current.stop();
+      if (isScanning) {
+        await scannerRef.current.stop();
+      }
+      // Important: Clear the instance to fully release the camera
+      await scannerRef.current.clear();
+    } catch (err) {
+      console.error("Failed to stop/clear scanner:", err);
+    } finally {
       scannerRef.current = null;
       setIsScanning(false);
-    } catch (err) {
-      console.error("Failed to stop scanner:", err);
+      setTorchOn(false); // Reset torch state
     }
   };
 
   const toggleFlashlight = async () => {
-    // Flashlight support is limited and device-dependent
-    // For now, we'll keep this as a placeholder
-    console.log("Flashlight toggle requested");
+    if (!scannerRef.current || !isScanning) {
+      console.warn("Scanner not active");
+      return;
+    }
+
+    try {
+      const newTorchState = !torchOn;
+      
+      // Access the video element to get the MediaStream
+      const videoElement = document.querySelector('#barcode-scanner video') as HTMLVideoElement;
+      if (!videoElement || !videoElement.srcObject) {
+        onError?.("Camera stream not available");
+        return;
+      }
+
+      const stream = videoElement.srcObject as MediaStream;
+      const track = stream.getVideoTracks()[0];
+      
+      // Check if torch is supported
+      const capabilities = track.getCapabilities() as any;
+      if (!capabilities.torch) {
+        onError?.("Flashlight not supported on this device");
+        return;
+      }
+
+      // Apply torch constraint
+      await track.applyConstraints({
+        advanced: [{ torch: newTorchState } as any]
+      });
+      
+      setTorchOn(newTorchState);
+      
+      // Vibrate for feedback
+      if (navigator.vibrate) {
+        navigator.vibrate(50);
+      }
+    } catch (err) {
+      console.error("Failed to toggle flashlight:", err);
+      onError?.("Failed to toggle flashlight. Not supported on this device.");
+    }
   };
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      if (scannerRef.current) {
+        stopScanning();
+      }
+    };
+  }, []);
 
   return {
     isScanning,
     hasCamera,
+    torchOn,
     startScanning,
     stopScanning,
     toggleFlashlight,

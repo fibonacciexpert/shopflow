@@ -31,15 +31,25 @@ const BarcodeScanner = ({ onScan, onClose }: BarcodeScannerProps) => {
     toast.error(error);
   };
 
-  const { isScanning, hasCamera, startScanning, stopScanning, toggleFlashlight } = 
+  const { isScanning, hasCamera, torchOn, startScanning, stopScanning, toggleFlashlight } = 
     useBarcodeScanner({ onScan: handleScan, onError: handleError });
 
   useEffect(() => {
-    if (!manualEntry && hasCamera) {
-      startScanning(scannerId);
-    }
+    let mounted = true;
+    
+    const initScanner = async () => {
+      // Small delay to ensure DOM is ready and previous camera is released
+      await new Promise(resolve => setTimeout(resolve, 300));
+      
+      if (mounted && !manualEntry && hasCamera) {
+        startScanning(scannerId);
+      }
+    };
+    
+    initScanner();
 
     return () => {
+      mounted = false;
       stopScanning();
     };
   }, [manualEntry, hasCamera]);
@@ -64,9 +74,9 @@ const BarcodeScanner = ({ onScan, onClose }: BarcodeScannerProps) => {
                 size="icon"
                 variant="ghost"
                 onClick={toggleFlashlight}
-                className="text-white hover:bg-white/20"
+                className={`text-white hover:bg-white/20 ${torchOn ? 'bg-white/30' : ''}`}
               >
-                <Flashlight className="h-5 w-5" />
+                <Flashlight className={`h-5 w-5 ${torchOn ? 'fill-yellow-300' : ''}`} />
               </Button>
               <Button
                 size="icon"
