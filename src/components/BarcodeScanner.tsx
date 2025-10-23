@@ -13,6 +13,7 @@ interface BarcodeScannerProps {
 const BarcodeScanner = ({ onScan, onClose }: BarcodeScannerProps) => {
   const [manualEntry, setManualEntry] = useState(false);
   const [manualBarcode, setManualBarcode] = useState("");
+  const [torchReady, setTorchReady] = useState(false);
   const scannerId = "barcode-scanner";
 
   const handleScan = (decodedText: string, format: string) => {
@@ -54,6 +55,15 @@ const BarcodeScanner = ({ onScan, onClose }: BarcodeScannerProps) => {
     };
   }, [manualEntry, hasCamera]);
 
+  // Mark torch as ready after scanner initializes
+  useEffect(() => {
+    if (isScanning) {
+      setTimeout(() => setTorchReady(true), 1000);
+    } else {
+      setTorchReady(false);
+    }
+  }, [isScanning]);
+
   const handleManualSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (manualBarcode.trim()) {
@@ -74,6 +84,7 @@ const BarcodeScanner = ({ onScan, onClose }: BarcodeScannerProps) => {
                 size="icon"
                 variant="ghost"
                 onClick={toggleFlashlight}
+                disabled={!torchReady}
                 className={`text-white hover:bg-white/20 ${torchOn ? 'bg-white/30' : ''}`}
               >
                 <Flashlight className={`h-5 w-5 ${torchOn ? 'fill-yellow-300' : ''}`} />

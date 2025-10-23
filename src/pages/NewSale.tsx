@@ -81,6 +81,7 @@ const NewSale = () => {
   const [selectedPhone, setSelectedPhone] = useState<any>(null);
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [categories, setCategories] = useState<any[]>([]);
+  const [scannerKey, setScannerKey] = useState(0);
 
   useEffect(() => {
     // Fetch shops for admins/managers
@@ -531,11 +532,26 @@ const NewSale = () => {
 
     toast({ title: "Success", description: "SIM sale recorded successfully", duration: 3000 });
     
+    // Reset and reopen scanner for next sale
+    reopenScanner();
+    fetchAvailableSims(); // Refresh available SIMs
+  };
+
+  const reopenScanner = () => {
+    // Reset all state
     setScannedBarcode("");
     setSimCard(null);
     setIsNewSim(false);
     setNewSim({ barcode: "", item_name: "", iccid: "", batch_number: "", expiry_date: "" });
-    fetchAvailableSims(); // Refresh available SIMs
+    
+    // Close scanner first
+    setShowScanner(false);
+    
+    // Force remount with new key after a brief delay
+    setTimeout(() => {
+      setScannerKey(prev => prev + 1);
+      setShowScanner(true);
+    }, 300);
   };
 
   const totalItems = saleItems.reduce((sum, item) => sum + item.quantity, 0);
@@ -865,11 +881,7 @@ const NewSale = () => {
                   </Button>
                   <Button 
                     variant="outline" 
-                    onClick={() => {
-                      setScannedBarcode("");
-                      setIsNewSim(false);
-                      setNewSim({ barcode: "", item_name: "", iccid: "", batch_number: "", expiry_date: "" });
-                    }}
+                    onClick={reopenScanner}
                     className="w-full"
                   >
                     Cancel
@@ -930,10 +942,7 @@ const NewSale = () => {
                     </Button>
                     <Button 
                       variant="outline" 
-                      onClick={() => {
-                        setScannedBarcode("");
-                        setSimCard(null);
-                      }}
+                      onClick={reopenScanner}
                       className="w-full"
                     >
                       Scan Another
@@ -942,13 +951,10 @@ const NewSale = () => {
                 ) : (
                   <Button 
                     variant="outline" 
-                    onClick={() => {
-                      setScannedBarcode("");
-                      setSimCard(null);
-                    }}
+                    onClick={reopenScanner}
                     className="w-full"
                   >
-                    Scan Another SIM
+                    Scan Another
                   </Button>
                 )}
               </Card>
@@ -957,7 +963,7 @@ const NewSale = () => {
         )}
       </div>
       <Button onClick={() => setShowScanner(true)} size="lg" className="fixed bottom-20 md:bottom-6 right-6 h-14 w-14 rounded-full shadow-lg z-30"><ScanBarcode className="h-6 w-6" /></Button>
-      {showScanner && <BarcodeScanner onScan={handleBarcodeScanned} onClose={() => setShowScanner(false)} />}
+      {showScanner && <BarcodeScanner key={scannerKey} onScan={handleBarcodeScanned} onClose={() => setShowScanner(false)} />}
       {lookingUp && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-white p-6 rounded-lg">
