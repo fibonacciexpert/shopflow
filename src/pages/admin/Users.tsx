@@ -22,6 +22,7 @@ interface User {
   status: string;
   role?: string;
   shop_name?: string;
+  email?: string;
 }
 
 const Users = () => {
@@ -196,9 +197,28 @@ const Users = () => {
     }
   };
 
-  const openEditDialog = (user: User) => {
-    setEditingUser(user);
-    setEditDialogOpen(true);
+  const openEditDialog = async (user: User) => {
+    // Fetch user email from edge function
+    try {
+      const { data, error } = await supabase.functions.invoke('get-user-email', {
+        body: { user_id: user.id },
+      });
+
+      if (error || !data?.success) {
+        console.error('Failed to fetch email:', error);
+        toast({ title: "Warning", description: "Could not load email", variant: "destructive" });
+      }
+
+      setEditingUser({
+        ...user,
+        email: data?.email || "",
+      });
+      setEditDialogOpen(true);
+    } catch (error) {
+      console.error('Error fetching email:', error);
+      setEditingUser(user);
+      setEditDialogOpen(true);
+    }
   };
 
   const handleUpdateUser = async () => {
@@ -215,6 +235,36 @@ const Users = () => {
     }
 
     try {
+      // Check if email changed and user has permission
+      const originalUser = users.find(u => u.id === editingUser.id);
+      const emailChanged = originalUser?.email !== editingUser.email;
+
+      if (emailChanged) {
+        // Only admin and manager can update emails
+        if (!['admin', 'manager'].includes(userRole || '')) {
+          toast({
+            title: "Error",
+            description: "Only admin and manager can update emails",
+            variant: "destructive"
+          });
+          return;
+        }
+
+        // Call edge function to update email
+        const { data, error: emailError } = await supabase.functions.invoke('update-user-email', {
+          body: {
+            user_id: editingUser.id,
+            new_email: editingUser.email,
+          },
+        });
+
+        if (emailError || !data?.success) {
+          throw new Error(data?.error || emailError?.message || 'Failed to update email');
+        }
+
+        toast({ title: "Email updated", description: "User email has been updated" });
+      }
+
       // Update profile
       const { error: profileError } = await supabase
         .from("profiles")
@@ -507,6 +557,16 @@ const Users = () => {
           </DialogHeader>
           {editingUser && (
             <div className="space-y-4">
+              <div>
+                <Label>Email {(userRole === 'admin' || userRole === 'manager') && <span className="text-xs text-muted-foreground">(Admin/Manager only)</span>}</Label>
+                <Input
+                  type="email"
+                  value={editingUser.email || ""}
+                  onChange={(e) => setEditingUser({ ...editingUser, email: e.target.value })}
+                  placeholder="user@example.com"
+                  disabled={userRole !== 'admin' && userRole !== 'manager'}
+                />
+              </div>
               <div>
                 <Label>Full Name</Label>
                 <Input
