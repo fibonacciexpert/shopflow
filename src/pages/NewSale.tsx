@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from "react";
+// NewSale.tsx
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -13,17 +14,32 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Search, Plus, Minus, Trash2, ShoppingCart, ScanBarcode, ShoppingBag, Package, Smartphone, CheckCircle, AlertCircle } from "lucide-react";
+import {
+  ArrowLeft,
+  Search,
+  Plus,
+  Minus,
+  Trash2,
+  ShoppingCart,
+  ScanBarcode,
+  ShoppingBag,
+  Package,
+  Smartphone,
+  CheckCircle,
+  AlertCircle,
+} from "lucide-react";
 
-interface InventoryItem {
+type InventoryItem = {
   id: string;
   item_name: string;
   unit_price: number;
   stock_quantity: number;
   barcode: string | null;
-}
+  category_id?: string;
+};
 
-interface SaleItem {
+type SaleItem = {
+  uid?: string; // unified id for react keys
   inventoryId?: string;
   phoneId?: string;
   itemType: "accessory" | "phone";
@@ -31,42 +47,55 @@ interface SaleItem {
   quantity: number;
   price: number;
   subtotal: number;
-  imei?: string; // For phones
-}
+  imei?: string;
+};
 
-interface SimCard {
+type SimCard = {
   id: string;
   barcode: string;
-  iccid: string | null;
-  batch_number: string | null;
+  iccid?: string | null;
+  batch_number?: string | null;
   status: string;
-  expiry_date: string | null;
-  item_name: string | null;
-}
+  expiry_date?: string | null;
+  item_name?: string | null;
+};
 
-const NewSale = () => {
+const NewSale: React.FC = () => {
   const navigate = useNavigate();
   const { user, userShopId, userRole } = useAuth();
   const { toast } = useToast();
+
+  // UI mode & selection
   const [saleMode, setSaleMode] = useState<"accessory" | "sim" | "phone">("accessory");
   const [shops, setShops] = useState<{ id: string; name: string }[]>([]);
   const [selectedShopId, setSelectedShopId] = useState<string>(userShopId || "");
+  const [shopCurrency, setShopCurrency] = useState<string>("KES");
+
+  // Inventory lists
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [filteredInventory, setFilteredInventory] = useState<InventoryItem[]>([]);
+  const [availableSims, setAvailableSims] = useState<SimCard[]>([]);
+  const [availablePhones, setAvailablePhones] = useState<any[]>([]);
+  const [categories, setCategories] = useState<any[]>([]);
+
+  // UI / query state
   const [searchQuery, setSearchQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+
+  // Cart & sale
   const [saleItems, setSaleItems] = useState<SaleItem[]>([]);
-  const [paymentMethod, setPaymentMethod] = useState("cash");
-  const [notes, setNotes] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<string>("cash");
+  const [notes, setNotes] = useState<string>("");
+
+  // Scanner & SIM flow
   const [showScanner, setShowScanner] = useState(false);
-  const [cartOpen, setCartOpen] = useState(false);
-  const [shopCurrency, setShopCurrency] = useState("KES");
-  const [lookingUp, setLookingUp] = useState(false);
+  const [scannerKey, setScannerKey] = useState(0);
   const lastScannedRef = useRef<{ barcode: string; time: number } | null>(null);
-  
-  // SIM sale states
-  const [scannedBarcode, setScannedBarcode] = useState("");
+
+  // SIM specifics
+  const [scannedBarcode, setScannedBarcode] = useState<string>("");
   const [simCard, setSimCard] = useState<SimCard | null>(null);
-  const [isNewSim, setIsNewSim] = useState(false);
+  const [isNewSim, setIsNewSim] = useState<boolean>(false);
   const [simInventoryId, setSimInventoryId] = useState<string | null>(null);
   const [newSim, setNewSim] = useState({
     barcode: "",
@@ -76,204 +105,284 @@ const NewSale = () => {
     expiry_date: "",
   });
   const [showSimBrowser, setShowSimBrowser] = useState(false);
-  const [availableSims, setAvailableSims] = useState<SimCard[]>([]);
-  const [availablePhones, setAvailablePhones] = useState<any[]>([]);
-  const [selectedPhone, setSelectedPhone] = useState<any>(null);
-  const [categoryFilter, setCategoryFilter] = useState<string>("all");
-  const [categories, setCategories] = useState<any[]>([]);
-  const [scannerKey, setScannerKey] = useState(0);
 
+  // UI panels
+  const [cartOpen, setCartOpen] = useState(false);
+  const [lookingUp, setLookingUp] = useState(false);
+
+  // Loading flags
+  const [isFetchingShopData, setIsFetchingShopData] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Derived values
+  const totalItems = useMemo(() => saleItems.reduce((s, it) => s + it.quantity, 0), [saleItems]);
+  const calculateTotal = () => saleItems.reduce((sum, item) => sum + item.subtotal, 0);
+
+  // ---------- Effects: fetch initial data ----------
   useEffect(() => {
-    // Fetch shops for admins/managers
+    // If user is admin/manager, fetch shops; otherwise set shop id from userShopId
     if (userRole === "admin" || userRole === "manager") {
       fetchShops();
     }
-    // Set default shop
     if (userShopId) {
       setSelectedShopId(userShopId);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userShopId, userRole]);
 
+  // Consolidated fetch when selectedShopId changes
   useEffect(() => {
-    if (selectedShopId) {
-      fetchInventory();
-      fetchShopDetails();
-      fetchSimInventory();
-      fetchAvailableSims();
-      fetchAvailablePhones();
-      fetchCategories();
-    }
+    if (!selectedShopId) return;
+
+    let cancelled = false;
+    const loadAll = async () => {
+      setIsFetchingShopData(true);
+      try {
+        await Promise.allSettled([
+          fetchInventory(selectedShopId),
+          fetchShopDetails(selectedShopId),
+          fetchSimInventory(selectedShopId),
+          fetchAvailableSims(selectedShopId),
+          fetchAvailablePhones(selectedShopId),
+          fetchCategories(),
+        ]);
+      } catch (err) {
+        console.error("Load all error:", err);
+      } finally {
+        if (!cancelled) setIsFetchingShopData(false);
+      }
+    };
+
+    loadAll();
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedShopId]);
 
+  // Filter inventory when searchQuery, inventory or categoryFilter changes
   useEffect(() => {
-    let filtered = inventory.filter(
-      (item) =>
-        item.stock_quantity > 0 &&
-        (item.item_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          item.barcode?.includes(searchQuery))
-    );
-    
-    // Apply category filter
+    const q = searchQuery.trim().toLowerCase();
+    let filtered = inventory.filter((item) => item.stock_quantity > 0);
+
+    if (q) {
+      filtered = filtered.filter(
+        (item) => item.item_name.toLowerCase().includes(q) || (item.barcode && item.barcode.includes(q)),
+      );
+    }
+
     if (categoryFilter !== "all") {
       filtered = filtered.filter((item: any) => item.category_id === categoryFilter);
     }
-    
+
     setFilteredInventory(filtered);
   }, [searchQuery, inventory, categoryFilter]);
 
-  const fetchShops = async () => {
-    const { data } = await supabase.from("shops").select("id, name").eq("status", "active");
-    if (data) setShops(data);
-  };
+  // ---------- Data fetching helpers ----------
+  async function fetchShops() {
+    try {
+      const { data, error } = await supabase.from("shops").select("id, name").eq("status", "active");
+      if (error) throw error;
+      if (data) setShops(data);
+    } catch (err: any) {
+      console.error("fetchShops error:", err);
+      toast({ title: "Error", description: "Failed to load shops", variant: "destructive" });
+    }
+  }
 
-  const fetchShopDetails = async () => {
-    if (!selectedShopId) return;
-    const { data } = await supabase.from("shops").select("currency_code").eq("id", selectedShopId).maybeSingle();
-    if (data) setShopCurrency(data.currency_code || "KES");
-  };
+  async function fetchShopDetails(shopId?: string) {
+    if (!shopId) shopId = selectedShopId;
+    if (!shopId) return;
+    try {
+      const { data, error } = await supabase.from("shops").select("currency_code").eq("id", shopId).maybeSingle();
+      if (error) throw error;
+      setShopCurrency(data?.currency_code || "KES");
+    } catch (err) {
+      console.error("fetchShopDetails error:", err);
+    }
+  }
 
-  const fetchSimInventory = async () => {
-    if (!selectedShopId) return;
-    const { data } = await supabase
-      .from("inventory")
-      .select("id")
-      .eq("shop_id", selectedShopId)
-      .eq("product_type", "sim_card")
-      .maybeSingle();
-    
-    if (data) {
-      setSimInventoryId(data.id);
-    } else {
-      // Auto-create SIM inventory record if it doesn't exist
-      const { data: newInventory, error } = await supabase
+  async function fetchSimInventory(shopId?: string) {
+    if (!shopId) shopId = selectedShopId;
+    if (!shopId) return;
+    try {
+      const { data, error } = await supabase
         .from("inventory")
-        .insert({
-          shop_id: selectedShopId,
-          item_name: "SIM Cards",
-          product_type: "sim_card",
-          stock_quantity: 0,
-          unit_price: 0,
-          category: "SIM",
-        })
-        .select()
-        .single();
-      
-      if (newInventory && !error) {
-        setSimInventoryId(newInventory.id);
+        .select("id, product_type")
+        .eq("shop_id", shopId)
+        .eq("product_type", "sim_card")
+        .maybeSingle();
+
+      if (error) throw error;
+
+      if (data?.id) {
+        setSimInventoryId(data.id);
+      } else {
+        // try create; handle potential RLS/permission errors gracefully
+        const { data: newInventory, error: createError } = await supabase
+          .from("inventory")
+          .insert({
+            shop_id: shopId,
+            item_name: "SIM Cards",
+            product_type: "sim_card",
+            stock_quantity: 0,
+            unit_price: 0,
+            category: "SIM",
+          })
+          .select()
+          .single();
+
+        if (createError) {
+          console.warn("Could not auto-create sim inventory:", createError.message || createError);
+          // if permission error, surface to user
+          if (createError.message?.includes("policy") || createError.message?.includes("row-level")) {
+            toast({
+              title: "Permission",
+              description: "Cannot create SIM inventory. Ask admin to create it.",
+              variant: "destructive",
+            });
+          }
+        } else if (newInventory?.id) {
+          setSimInventoryId(newInventory.id);
+        }
       }
+    } catch (err) {
+      console.error("fetchSimInventory error:", err);
     }
-  };
+  }
 
-  const fetchInventory = async () => {
-    if (!selectedShopId) return;
-    const { data, error } = await supabase
-      .from("inventory")
-      .select("id, item_name, unit_price, stock_quantity, barcode")
-      .eq("shop_id", selectedShopId)
-      .gt("stock_quantity", 0);
+  async function fetchInventory(shopId?: string) {
+    if (!shopId) shopId = selectedShopId;
+    if (!shopId) return;
+    try {
+      const { data, error } = await supabase
+        .from("inventory")
+        .select("id, item_name, unit_price, stock_quantity, barcode, category_id")
+        .eq("shop_id", shopId)
+        .gt("stock_quantity", 0);
 
-    if (error) {
+      if (error) throw error;
+      setInventory(data || []);
+    } catch (err) {
+      console.error("fetchInventory error:", err);
       toast({ title: "Error", description: "Failed to load inventory", variant: "destructive" });
-    } else if (data) {
-      setInventory(data);
     }
-  };
+  }
 
-  const fetchAvailableSims = async () => {
-    if (!selectedShopId) return;
-    const { data } = await supabase
-      .from("sim_cards")
-      .select("*")
-      .eq("shop_id", selectedShopId)
-      .eq("status", "in_stock")
-      .order("created_at", { ascending: false });
-    
-    if (data) {
-      setAvailableSims(data);
+  async function fetchAvailableSims(shopId?: string) {
+    if (!shopId) shopId = selectedShopId;
+    if (!shopId) return;
+    try {
+      const { data, error } = await supabase
+        .from("sim_cards")
+        .select("*")
+        .eq("shop_id", shopId)
+        .eq("status", "in_stock")
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+      setAvailableSims(data || []);
+    } catch (err) {
+      console.error("fetchAvailableSims error:", err);
     }
-  };
+  }
 
-  const fetchAvailablePhones = async () => {
-    if (!selectedShopId) return;
-    const { data } = await supabase
-      .from("phones")
-      .select("*, product_master_catalog(name, suggested_price)")
-      .eq("shop_id", selectedShopId)
-      .eq("status", "in_stock")
-      .order("created_at", { ascending: false });
-    
-    if (data) {
-      setAvailablePhones(data);
+  async function fetchAvailablePhones(shopId?: string) {
+    if (!shopId) shopId = selectedShopId;
+    if (!shopId) return;
+    try {
+      const { data, error } = await supabase
+        .from("phones")
+        .select("*, product_master_catalog(name, suggested_price)")
+        .eq("shop_id", shopId)
+        .eq("status", "in_stock")
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+      setAvailablePhones(data || []);
+    } catch (err) {
+      console.error("fetchAvailablePhones error:", err);
     }
-  };
+  }
 
-  const fetchCategories = async () => {
-    const { data } = await supabase
-      .from("product_categories")
-      .select("*")
-      .eq("status", "active")
-      .order("sort_order");
-    
-    if (data) {
-      setCategories(data);
+  async function fetchCategories() {
+    try {
+      const { data, error } = await supabase
+        .from("product_categories")
+        .select("*")
+        .eq("status", "active")
+        .order("sort_order");
+
+      if (error) throw error;
+      setCategories(data || []);
+    } catch (err) {
+      console.error("fetchCategories error:", err);
     }
-  };
+  }
 
+  // ---------- Scanner & barcode flow ----------
   const handleBarcodeScanned = async (barcode: string) => {
-    // Prevent duplicate scans within 2 seconds
+    // throttle duplicates within 2s
     const now = Date.now();
-    if (lastScannedRef.current?.barcode === barcode && 
-        now - lastScannedRef.current.time < 2000) {
-      return; // Ignore duplicate within 2 seconds
+    if (lastScannedRef.current?.barcode === barcode && now - lastScannedRef.current.time < 2000) {
+      return;
     }
     lastScannedRef.current = { barcode, time: now };
 
     if (saleMode === "sim") {
       setScannedBarcode(barcode);
+      // hide scanner immediately and look up
       setShowScanner(false);
       await lookupSim(barcode);
+      return;
+    }
+
+    // accessory / phone scanning (we only handle accessories by barcode)
+    const item = inventory.find((i) => i.barcode === barcode);
+    if (item) {
+      addItemToCart(item);
+      setShowScanner(false);
+      toast({ title: "Item added", description: item.item_name });
     } else {
-      const item = inventory.find((i) => i.barcode === barcode);
-      if (item) {
-        addItemToCart(item);
-        setShowScanner(false);
-        toast({ title: "Item added", description: item.item_name });
-      } else {
-        toast({ title: "Not found", description: "Barcode not in inventory", variant: "destructive" });
-      }
+      toast({ title: "Not found", description: "Barcode not in inventory", variant: "destructive" });
     }
   };
 
   const lookupSim = async (barcode: string) => {
-    if (!selectedShopId) return;
-
-    setLookingUp(true);
-    const { data, error } = await supabase
-      .from("sim_cards")
-      .select("*")
-      .eq("barcode", barcode)
-      .eq("shop_id", selectedShopId)
-      .maybeSingle();
-
-    setLookingUp(false);
-
-    if (error) {
-      toast({ title: "Error", description: "Failed to lookup SIM", variant: "destructive" });
+    if (!selectedShopId) {
+      toast({ title: "Error", description: "No shop selected", variant: "destructive" });
       return;
     }
 
-    if (data) {
-      setSimCard(data);
-      setIsNewSim(false);
-      
-      if (data.status === "sold") {
-        toast({ title: "Already Sold", description: "This SIM has already been sold", variant: "destructive" });
+    setLookingUp(true);
+    try {
+      const { data, error } = await supabase
+        .from("sim_cards")
+        .select("*")
+        .eq("barcode", barcode)
+        .eq("shop_id", selectedShopId)
+        .maybeSingle();
+
+      if (error) throw error;
+
+      if (data) {
+        setSimCard(data);
+        setIsNewSim(false);
+        if (data.status === "sold") {
+          toast({ title: "Already Sold", description: "This SIM has already been sold", variant: "destructive" });
+        }
+      } else {
+        setIsNewSim(true);
+        setSimCard(null);
+        setNewSim((prev) => ({ ...prev, barcode }));
+        toast({ title: "New SIM", description: "Register this SIM to continue" });
       }
-    } else {
-      setIsNewSim(true);
-      setSimCard(null);
-      setNewSim({ ...newSim, barcode });
-      toast({ title: "New SIM", description: "Register this SIM to continue" });
+    } catch (err) {
+      console.error("lookupSim error:", err);
+      toast({ title: "Error", description: "Failed to lookup SIM", variant: "destructive" });
+    } finally {
+      setLookingUp(false);
     }
   };
 
@@ -283,193 +392,231 @@ const NewSale = () => {
       return;
     }
 
-    // Check if barcode already exists
-    const { data: existingSim } = await supabase
-      .from("sim_cards")
-      .select("id, status, item_name")
-      .eq("barcode", newSim.barcode)
-      .maybeSingle();
+    setIsSubmitting(true);
+    try {
+      // Check duplicate
+      const { data: existing, error: duplicateCheckError } = await supabase
+        .from("sim_cards")
+        .select("id, status, item_name")
+        .eq("barcode", newSim.barcode)
+        .maybeSingle();
 
-    if (existingSim) {
-      toast({ 
-        title: "Duplicate Barcode", 
-        description: `This barcode is already registered${existingSim.item_name ? ` as "${existingSim.item_name}"` : ''} with status: ${existingSim.status}`, 
-        variant: "destructive" 
-      });
-      return;
-    }
-
-    const { data: simData, error: simError } = await supabase
-      .from("sim_cards")
-      .insert({
-        barcode: newSim.barcode,
-        item_name: newSim.item_name || null,
-        iccid: newSim.iccid || null,
-        batch_number: newSim.batch_number || null,
-        expiry_date: newSim.expiry_date || null,
-        shop_id: selectedShopId,
-        status: "in_stock",
-        registered_by: user?.id,
-        registered_at: new Date().toISOString(),
-      })
-      .select()
-      .single();
-
-    if (simError) {
-      console.error("Failed to register SIM:", simError);
-      
-      // Enhanced error handling
-      let errorMessage = "Failed to register SIM";
-      if (simError.message.includes("row-level security") || simError.message.includes("policy")) {
-        errorMessage = "You don't have permission to register SIMs. Contact your manager.";
-      } else if (simError.message.includes("duplicate") || simError.code === "23505") {
-        errorMessage = "This barcode already exists in the system.";
-      } else if (simError.message) {
-        errorMessage = `Failed to register SIM: ${simError.message}`;
+      if (duplicateCheckError) throw duplicateCheckError;
+      if (existing) {
+        toast({
+          title: "Duplicate Barcode",
+          description: `This barcode is already registered${existing.item_name ? ` as "${existing.item_name}"` : ""} with status: ${existing.status}`,
+          variant: "destructive",
+        });
+        return;
       }
-      
-      toast({ title: "Error", description: errorMessage, variant: "destructive" });
-      return;
-    }
 
-    if (simData) {
-      setSimCard(simData);
-      setIsNewSim(false);
-      toast({ title: "Success", description: `SIM registered successfully` });
+      const { data: simData, error: simError } = await supabase
+        .from("sim_cards")
+        .insert({
+          barcode: newSim.barcode,
+          item_name: newSim.item_name || null,
+          iccid: newSim.iccid || null,
+          batch_number: newSim.batch_number || null,
+          expiry_date: newSim.expiry_date || null,
+          shop_id: selectedShopId,
+          status: "in_stock",
+          registered_by: user?.id,
+          registered_at: new Date().toISOString(),
+        })
+        .select()
+        .single();
+
+      if (simError) {
+        // friendly message for common errors
+        let msg = "Failed to register SIM";
+        if (simError.message?.includes("policy") || simError.message?.includes("row-level")) {
+          msg = "You don't have permission to register SIMs. Contact your manager.";
+        } else if (simError.message?.includes("duplicate") || simError.code === "23505") {
+          msg = "This barcode already exists in the system.";
+        } else if (simError.message) {
+          msg = `Failed to register SIM: ${simError.message}`;
+        }
+        toast({ title: "Error", description: msg, variant: "destructive" });
+        return;
+      }
+
+      if (simData) {
+        setSimCard(simData);
+        setIsNewSim(false);
+        toast({ title: "Success", description: "SIM registered successfully" });
+        // refresh list of available sims
+        fetchAvailableSims();
+      }
+    } catch (err) {
+      console.error("handleRegisterSim error:", err);
+      toast({ title: "Error", description: "Failed to register SIM", variant: "destructive" });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
+  // ---------- Cart helpers ----------
   const addItemToCart = (item: InventoryItem) => {
-    const existing = saleItems.find((s) => s.inventoryId === item.id);
-    if (existing) {
-      if (existing.quantity < item.stock_quantity) {
-        updateQuantity(item.id, existing.quantity + 1);
+    setSaleItems((prev) => {
+      const existing = prev.find((s) => s.inventoryId === item.id);
+      if (existing) {
+        if (existing.quantity < item.stock_quantity) {
+          return prev.map((s) =>
+            s.inventoryId === item.id ? { ...s, quantity: s.quantity + 1, subtotal: (s.quantity + 1) * s.price } : s,
+          );
+        } else {
+          toast({ title: "Out of stock", variant: "destructive" });
+          return prev;
+        }
       } else {
-        toast({ title: "Out of stock", variant: "destructive" });
+        const newItem: SaleItem = {
+          uid: item.id,
+          inventoryId: item.id,
+          itemType: "accessory",
+          name: item.item_name,
+          quantity: 1,
+          price: item.unit_price,
+          subtotal: item.unit_price,
+        };
+        return [...prev, newItem];
       }
-    } else {
-      setSaleItems([...saleItems, {
-        inventoryId: item.id,
-        itemType: "accessory",
-        name: item.item_name,
-        quantity: 1,
-        price: item.unit_price,
-        subtotal: item.unit_price,
-      }]);
-    }
+    });
   };
 
   const addPhoneToCart = (phone: any) => {
-    const existing = saleItems.find((s) => s.phoneId === phone.id);
-    if (existing) {
-      toast({ title: "Already in cart", description: "This phone is already added", variant: "destructive" });
-      return;
-    }
-    
-    const price = phone.product_master_catalog?.suggested_price || 0;
-    setSaleItems([...saleItems, {
-      phoneId: phone.id,
-      itemType: "phone",
-      name: phone.product_master_catalog?.name || phone.model || "Phone",
-      quantity: 1,
-      price: price,
-      subtotal: price,
-      imei: phone.imei,
-    }]);
-    
-    toast({ title: "Added to cart", description: phone.product_master_catalog?.name || "Phone" });
+    setSaleItems((prev) => {
+      const exists = prev.find((s) => s.phoneId === phone.id);
+      if (exists) {
+        toast({ title: "Already in cart", description: "This phone is already added", variant: "destructive" });
+        return prev;
+      }
+      const price = phone.product_master_catalog?.suggested_price || 0;
+      const item: SaleItem = {
+        uid: phone.id,
+        phoneId: phone.id,
+        itemType: "phone",
+        name: phone.product_master_catalog?.name || phone.model || "Phone",
+        quantity: 1,
+        price,
+        subtotal: price,
+        imei: phone.imei,
+      };
+      toast({ title: "Added to cart", description: phone.product_master_catalog?.name || "Phone" });
+      return [...prev, item];
+    });
   };
 
   const updateQuantity = (inventoryId: string, newQty: number) => {
-    const item = inventory.find((i) => i.id === inventoryId);
-    if (!item) return;
-    if (newQty < 1) {
-      removeItem(inventoryId);
-      return;
-    }
-    if (newQty > item.stock_quantity) {
-      toast({ title: "Insufficient stock", variant: "destructive" });
-      return;
-    }
-    setSaleItems(saleItems.map((s) => s.inventoryId === inventoryId ? { ...s, quantity: newQty, subtotal: s.price * newQty } : s));
+    setSaleItems((prev) => {
+      const target = prev.find((s) => s.inventoryId === inventoryId);
+      if (!target) return prev;
+      if (newQty < 1) {
+        return prev.filter((s) => s.inventoryId !== inventoryId);
+      }
+      const storeItem = inventory.find((i) => i.id === inventoryId);
+      if (!storeItem) return prev;
+      if (newQty > storeItem.stock_quantity) {
+        toast({ title: "Insufficient stock", variant: "destructive" });
+        return prev;
+      }
+      return prev.map((s) =>
+        s.inventoryId === inventoryId ? { ...s, quantity: newQty, subtotal: newQty * s.price } : s,
+      );
+    });
   };
 
-  const removeItem = (itemId: string) => {
-    setSaleItems(saleItems.filter((s) => s.inventoryId !== itemId && s.phoneId !== itemId));
+  const removeItem = (id: string) => {
+    setSaleItems((prev) => prev.filter((s) => s.inventoryId !== id && s.phoneId !== id));
   };
 
-  const calculateTotal = () => saleItems.reduce((sum, item) => sum + item.subtotal, 0);
-
+  // ---------- Submissions ----------
   const handleSubmit = async () => {
-    if (saleItems.length === 0 || !user || !selectedShopId) return;
-
-    const { data: saleData, error: saleError } = await supabase
-      .from("sales")
-      .insert({ agent_id: user.id, shop_id: selectedShopId, total_amount: calculateTotal(), payment_method: paymentMethod, notes: notes || null, status: "completed" })
-      .select()
-      .single();
-
-    if (saleError || !saleData) {
-      toast({ title: "Error", description: "Failed to create sale", variant: "destructive" });
+    if (!user || !selectedShopId) {
+      toast({ title: "Error", description: "Missing user or shop information", variant: "destructive" });
+      return;
+    }
+    if (saleItems.length === 0) {
+      toast({ title: "Cart empty", description: "Add items to cart before completing sale", variant: "destructive" });
       return;
     }
 
-    // Process accessory items
-    const accessoryItems = saleItems.filter(item => item.itemType === "accessory");
-    if (accessoryItems.length > 0) {
-      const salesItemsData = accessoryItems.map((item) => ({
-        sale_id: saleData.id,
-        inventory_id: item.inventoryId,
-        item_name: item.name,
-        quantity: item.quantity,
-        unit_price: item.price,
-        subtotal: item.subtotal,
-      }));
+    setIsSubmitting(true);
+    try {
+      const total = calculateTotal();
+      const { data: saleData, error: saleError } = await supabase
+        .from("sales")
+        .insert({
+          agent_id: user.id,
+          shop_id: selectedShopId,
+          total_amount: total,
+          payment_method: paymentMethod,
+          notes: notes || null,
+          status: "completed",
+        })
+        .select()
+        .single();
 
-      const { error: itemsError } = await supabase.from("sales_items").insert(salesItemsData);
-      if (itemsError) {
-        toast({ title: "Error", description: "Failed to add accessory items", variant: "destructive" });
+      if (saleError || !saleData) {
+        toast({ title: "Error", description: "Failed to create sale", variant: "destructive" });
         return;
       }
-    }
 
-    // Process phone items
-    const phoneItems = saleItems.filter(item => item.itemType === "phone");
-    for (const phoneItem of phoneItems) {
-      // Create sales item for phone
-      const { error: itemError } = await supabase.from("sales_items").insert({
-        sale_id: saleData.id,
-        item_name: `${phoneItem.name} - IMEI: ${phoneItem.imei}`,
-        quantity: 1,
-        unit_price: phoneItem.price,
-        subtotal: phoneItem.subtotal,
-      });
-
-      if (itemError) {
-        toast({ title: "Error", description: "Failed to add phone item", variant: "destructive" });
-        continue;
+      // Accessory items batch insert
+      const accessoryItems = saleItems.filter((i) => i.itemType === "accessory");
+      if (accessoryItems.length > 0) {
+        const salesItemsData = accessoryItems.map((item) => ({
+          sale_id: saleData.id,
+          inventory_id: item.inventoryId,
+          item_name: item.name,
+          quantity: item.quantity,
+          unit_price: item.price,
+          subtotal: item.subtotal,
+        }));
+        const { error: itemsError } = await supabase.from("sales_items").insert(salesItemsData);
+        if (itemsError) {
+          toast({ title: "Error", description: "Failed to add accessory items", variant: "destructive" });
+          return;
+        }
       }
 
-      // Update phone status
-      const { error: updateError } = await supabase
-        .from("phones")
-        .update({
-          status: "sold",
-          sold_in_sale_id: saleData.id,
-        })
-        .eq("id", phoneItem.phoneId);
+      // Phone items: create entry and mark phone sold
+      const phoneItems = saleItems.filter((i) => i.itemType === "phone");
+      for (const phoneItem of phoneItems) {
+        const { error: itemError } = await supabase.from("sales_items").insert({
+          sale_id: saleData.id,
+          inventory_id: phoneItem.phoneId || null, // keep inventory link if available
+          item_name: `${phoneItem.name}${phoneItem.imei ? ` - IMEI: ${phoneItem.imei}` : ""}`,
+          quantity: 1,
+          unit_price: phoneItem.price,
+          subtotal: phoneItem.subtotal,
+        });
 
-      if (updateError) {
-        console.error("Failed to update phone status:", updateError);
+        if (itemError) {
+          toast({ title: "Error", description: "Failed to add phone item", variant: "destructive" });
+        } else {
+          // mark phone as sold
+          const { error: updateError } = await supabase
+            .from("phones")
+            .update({ status: "sold", sold_in_sale_id: saleData.id })
+            .eq("id", phoneItem.phoneId);
+          if (updateError) console.error("Failed to update phone status:", updateError);
+        }
       }
-    }
 
-    toast({ title: "Success", description: `Sale completed: ${shopCurrency} ${calculateTotal().toFixed(2)}` });
-    setSaleItems([]);
-    setNotes("");
-    fetchInventory();
-    fetchAvailablePhones();
-    navigate("/sales");
+      toast({ title: "Success", description: `Sale completed: ${shopCurrency} ${total.toFixed(2)}` });
+      // reset cart & refresh limited data
+      setSaleItems([]);
+      setNotes("");
+      fetchInventory();
+      fetchAvailablePhones();
+      navigate("/sales");
+    } catch (err) {
+      console.error("handleSubmit error:", err);
+      toast({ title: "Error", description: "Failed to complete sale", variant: "destructive" });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleCompleteSim = async () => {
@@ -477,153 +624,228 @@ const NewSale = () => {
       toast({ title: "Error", description: "Missing required data", variant: "destructive" });
       return;
     }
-
     if (simCard.status === "sold") {
       toast({ title: "Error", description: "This SIM has already been sold", variant: "destructive" });
       return;
     }
 
-    const { data: saleData, error: saleError } = await supabase
-      .from("sales")
-      .insert({
-        agent_id: user.id,
-        shop_id: selectedShopId,
-        total_amount: 0,
-        payment_method: "tracking",
-        notes: `SIM Card Sale - Barcode: ${simCard.barcode}`,
-        status: "completed",
-      })
-      .select()
-      .single();
+    setIsSubmitting(true);
+    try {
+      const { data: saleData, error: saleError } = await supabase
+        .from("sales")
+        .insert({
+          agent_id: user.id,
+          shop_id: selectedShopId,
+          total_amount: 0,
+          payment_method: "tracking",
+          notes: `SIM Card Sale - Barcode: ${simCard.barcode}`,
+          status: "completed",
+        })
+        .select()
+        .single();
 
-    if (saleError || !saleData) {
-      toast({ title: "Error", description: "Failed to create sale record", variant: "destructive" });
-      return;
+      if (saleError || !saleData) {
+        toast({ title: "Error", description: "Failed to create sale record", variant: "destructive" });
+        return;
+      }
+
+      const { error: itemError } = await supabase.from("sales_items").insert({
+        sale_id: saleData.id,
+        inventory_id: simInventoryId,
+        item_name: `SIM Card - ${simCard.barcode}`,
+        quantity: 1,
+        unit_price: 0,
+        subtotal: 0,
+      });
+
+      if (itemError) {
+        toast({ title: "Error", description: "Failed to create sale item", variant: "destructive" });
+        return;
+      }
+
+      const { error: updateError } = await supabase
+        .from("sim_cards")
+        .update({
+          status: "sold",
+          sold_in_sale_id: saleData.id,
+          sold_by: user.id,
+          sold_at: new Date().toISOString(),
+        })
+        .eq("id", simCard.id);
+
+      if (updateError) {
+        toast({ title: "Error", description: "Failed to update SIM status", variant: "destructive" });
+        return;
+      }
+
+      toast({ title: "Success", description: "SIM sale recorded successfully", duration: 3000 });
+
+      // Reset scanner & states, refresh SIM list
+      reopenScanner();
+      fetchAvailableSims();
+    } catch (err) {
+      console.error("handleCompleteSim error:", err);
+      toast({ title: "Error", description: "Failed to complete SIM sale", variant: "destructive" });
+    } finally {
+      setIsSubmitting(false);
     }
-
-    const { error: itemError } = await supabase.from("sales_items").insert({
-      sale_id: saleData.id,
-      inventory_id: simInventoryId,
-      item_name: `SIM Card - ${simCard.barcode}`,
-      quantity: 1,
-      unit_price: 0,
-      subtotal: 0,
-    });
-
-    if (itemError) {
-      toast({ title: "Error", description: "Failed to create sale item", variant: "destructive" });
-      return;
-    }
-
-    const { error: updateError } = await supabase
-      .from("sim_cards")
-      .update({
-        status: "sold",
-        sold_in_sale_id: saleData.id,
-        sold_by: user.id,
-        sold_at: new Date().toISOString(),
-      })
-      .eq("id", simCard.id);
-
-    if (updateError) {
-      toast({ title: "Error", description: "Failed to update SIM status", variant: "destructive" });
-      return;
-    }
-
-    toast({ title: "Success", description: "SIM sale recorded successfully", duration: 3000 });
-    
-    // Reset and reopen scanner for next sale
-    reopenScanner();
-    fetchAvailableSims(); // Refresh available SIMs
   };
 
+  // Reopen scanner helper - forces remount and clears refs to prevent duplicate scans
   const reopenScanner = () => {
-    // Reset all state
+    // reset sim states
     setScannedBarcode("");
     setSimCard(null);
     setIsNewSim(false);
     setNewSim({ barcode: "", item_name: "", iccid: "", batch_number: "", expiry_date: "" });
-    
-    // Close scanner first
+    // close scanner
     setShowScanner(false);
-    
-    // Force remount with new key after a brief delay
+    // reset duplicate detection
+    lastScannedRef.current = null;
+    // small delay to allow camera to release
     setTimeout(() => {
-      setScannerKey(prev => prev + 1);
+      setScannerKey((k) => k + 1);
       setShowScanner(true);
-    }, 300);
+    }, 500); // 400-800ms recommended on mobile; 500ms is a safe default
   };
 
-  const totalItems = saleItems.reduce((sum, item) => sum + item.quantity, 0);
+  // ---------- Small UI helpers ----------
+  const openScanner = () => {
+    lastScannedRef.current = null;
+    setScannerKey((k) => k + 1);
+    setShowScanner(true);
+  };
 
+  // ---------- Render ----------
   return (
     <div className="min-h-screen bg-background pb-24 md:pb-6">
       <div className="sticky top-0 z-20 bg-primary text-primary-foreground shadow-md">
         <div className="flex items-center justify-between p-4">
           <div className="flex items-center gap-3">
-            <Button variant="ghost" size="icon" onClick={() => navigate("/sales")} className="text-primary-foreground"><ArrowLeft className="h-5 w-5" /></Button>
+            <Button variant="ghost" size="icon" onClick={() => navigate("/sales")} className="text-primary-foreground">
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
             <h1 className="text-xl font-bold">New Sale</h1>
           </div>
+
           {(saleMode === "accessory" || saleMode === "phone") && (
-          <Sheet open={cartOpen} onOpenChange={setCartOpen}>
-            <SheetTrigger asChild>
-              <Button variant="secondary" size="sm" className="relative">
-                <ShoppingCart className="h-5 w-5" />
-                {totalItems > 0 && <Badge className="absolute -top-2 -right-2 h-5 w-5 rounded-full p-0 flex items-center justify-center bg-accent">{totalItems}</Badge>}
-              </Button>
-            </SheetTrigger>
-            <SheetContent side="right" className="w-full sm:max-w-md">
-              <SheetHeader><SheetTitle>Cart</SheetTitle></SheetHeader>
-              <div className="mt-6 space-y-4">
-                {saleItems.length === 0 ? (
-                  <div className="text-center py-8"><ShoppingBag className="h-12 w-12 mx-auto mb-2 opacity-50" /><p>Cart is empty</p></div>
-                ) : (
-                  <>
-                    <div className="space-y-3 max-h-[40vh] overflow-y-auto">
-                      {saleItems.map((item) => (
-                        <Card key={item.inventoryId || item.phoneId} className="p-3">
-                          <div className="flex items-start justify-between mb-2">
-                            <div>
-                              <p className="font-medium">{item.name}</p>
-                              {item.imei && <p className="text-xs text-muted-foreground font-mono">IMEI: {item.imei}</p>}
-                              <p className="text-sm text-muted-foreground">{shopCurrency} {item.price.toFixed(2)}</p>
-                            </div>
-                            <Button variant="ghost" size="icon" onClick={() => removeItem(item.inventoryId || item.phoneId || "")} className="h-8 w-8"><Trash2 className="h-4 w-4 text-destructive" /></Button>
-                          </div>
-                          <div className="flex items-center justify-between">
-                            {item.itemType === "accessory" ? (
-                              <div className="flex items-center gap-2">
-                                <Button variant="outline" size="icon" onClick={() => updateQuantity(item.inventoryId || "", item.quantity - 1)} className="h-8 w-8"><Minus className="h-4 w-4" /></Button>
-                                <span className="w-10 text-center font-medium">{item.quantity}</span>
-                                <Button variant="outline" size="icon" onClick={() => updateQuantity(item.inventoryId || "", item.quantity + 1)} className="h-8 w-8"><Plus className="h-4 w-4" /></Button>
+            <Sheet open={cartOpen} onOpenChange={setCartOpen}>
+              <SheetTrigger asChild>
+                <Button variant="secondary" size="sm" className="relative">
+                  <ShoppingCart className="h-5 w-5" />
+                  {totalItems > 0 && (
+                    <Badge className="absolute -top-2 -right-2 h-5 w-5 rounded-full p-0 flex items-center justify-center bg-accent">
+                      {totalItems}
+                    </Badge>
+                  )}
+                </Button>
+              </SheetTrigger>
+              <SheetContent side="right" className="w-full sm:max-w-md">
+                <SheetHeader>
+                  <SheetTitle>Cart</SheetTitle>
+                </SheetHeader>
+                <div className="mt-6 space-y-4">
+                  {saleItems.length === 0 ? (
+                    <div className="text-center py-8">
+                      <ShoppingBag className="h-12 w-12 mx-auto mb-2 opacity-50" />
+                      <p>Cart is empty</p>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="space-y-3 max-h-[40vh] overflow-y-auto">
+                        {saleItems.map((item) => (
+                          <Card key={item.uid} className="p-3">
+                            <div className="flex items-start justify-between mb-2">
+                              <div>
+                                <p className="font-medium">{item.name}</p>
+                                {item.imei && (
+                                  <p className="text-xs text-muted-foreground font-mono">IMEI: {item.imei}</p>
+                                )}
+                                <p className="text-sm text-muted-foreground">
+                                  {shopCurrency} {item.price.toFixed(2)}
+                                </p>
                               </div>
-                            ) : (
-                              <Badge variant="secondary">Qty: {item.quantity}</Badge>
-                            )}
-                            <p className="font-bold">{shopCurrency} {item.subtotal.toFixed(2)}</p>
-                          </div>
-                        </Card>
-                      ))}
-                    </div>
-                    <div className="space-y-3 pt-4 border-t">
-                      <div><Label>Payment</Label><Select value={paymentMethod} onValueChange={setPaymentMethod}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="cash">Cash</SelectItem><SelectItem value="mpesa">M-Pesa</SelectItem><SelectItem value="card">Card</SelectItem></SelectContent></Select></div>
-                      <div><Label>Notes</Label><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} /></div>
-                      <div className="flex items-center justify-between py-3 text-lg font-bold border-t"><span>Total</span><span className="text-primary">{shopCurrency} {calculateTotal().toFixed(2)}</span></div>
-                      <Button onClick={handleSubmit} className="w-full" size="lg">Complete Sale</Button>
-                    </div>
-                  </>
-                )}
-              </div>
-            </SheetContent>
-          </Sheet>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => removeItem(item.inventoryId || item.phoneId || "")}
+                                className="h-8 w-8"
+                              >
+                                <Trash2 className="h-4 w-4 text-destructive" />
+                              </Button>
+                            </div>
+                            <div className="flex items-center justify-between">
+                              {item.itemType === "accessory" ? (
+                                <div className="flex items-center gap-2">
+                                  <Button
+                                    variant="outline"
+                                    size="icon"
+                                    onClick={() => updateQuantity(item.inventoryId || "", item.quantity - 1)}
+                                    className="h-8 w-8"
+                                  >
+                                    <Minus className="h-4 w-4" />
+                                  </Button>
+                                  <span className="w-10 text-center font-medium">{item.quantity}</span>
+                                  <Button
+                                    variant="outline"
+                                    size="icon"
+                                    onClick={() => updateQuantity(item.inventoryId || "", item.quantity + 1)}
+                                    className="h-8 w-8"
+                                  >
+                                    <Plus className="h-4 w-4" />
+                                  </Button>
+                                </div>
+                              ) : (
+                                <Badge variant="secondary">Qty: {item.quantity}</Badge>
+                              )}
+                              <p className="font-bold">
+                                {shopCurrency} {item.subtotal.toFixed(2)}
+                              </p>
+                            </div>
+                          </Card>
+                        ))}
+                      </div>
+                      <div className="space-y-3 pt-4 border-t">
+                        <div>
+                          <Label>Payment</Label>
+                          <Select value={paymentMethod} onValueChange={setPaymentMethod}>
+                            <SelectTrigger>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="cash">Cash</SelectItem>
+                              <SelectItem value="mpesa">M-Pesa</SelectItem>
+                              <SelectItem value="card">Card</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div>
+                          <Label>Notes</Label>
+                          <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
+                        </div>
+                        <div className="flex items-center justify-between py-3 text-lg font-bold border-t">
+                          <span>Total</span>
+                          <span className="text-primary">
+                            {shopCurrency} {calculateTotal().toFixed(2)}
+                          </span>
+                        </div>
+                        <Button onClick={handleSubmit} className="w-full" size="lg" disabled={isSubmitting}>
+                          {isSubmitting ? "Processing..." : "Complete Sale"}
+                        </Button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </SheetContent>
+            </Sheet>
           )}
         </div>
+
         <div className="px-4 pb-4 space-y-3">
-          {/* Shop selector for admins/managers */}
           {(userRole === "admin" || userRole === "manager") && (
             <div>
               <Label className="text-primary-foreground/80 text-xs">Select Shop</Label>
-              <Select value={selectedShopId} onValueChange={setSelectedShopId}>
+              <Select value={selectedShopId} onValueChange={(v) => setSelectedShopId(v)}>
                 <SelectTrigger className="bg-primary-foreground/10 border-primary-foreground/20 text-primary-foreground">
                   <SelectValue placeholder="Select shop..." />
                 </SelectTrigger>
@@ -637,28 +859,45 @@ const NewSale = () => {
               </Select>
             </div>
           )}
+
           <Tabs value={saleMode} onValueChange={(v: any) => setSaleMode(v)} className="w-full">
             <TabsList className="grid w-full grid-cols-3 bg-primary-foreground/10">
-              <TabsTrigger value="accessory" className="data-[state=active]:bg-primary-foreground data-[state=active]:text-primary">
+              <TabsTrigger
+                value="accessory"
+                className="data-[state=active]:bg-primary-foreground data-[state=active]:text-primary"
+              >
                 <Package className="h-4 w-4 mr-1" />
                 Items
               </TabsTrigger>
-              <TabsTrigger value="phone" className="data-[state=active]:bg-primary-foreground data-[state=active]:text-primary">
+              <TabsTrigger
+                value="phone"
+                className="data-[state=active]:bg-primary-foreground data-[state=active]:text-primary"
+              >
                 <Smartphone className="h-4 w-4 mr-1" />
                 Phones
               </TabsTrigger>
-              <TabsTrigger value="sim" className="data-[state=active]:bg-primary-foreground data-[state=active]:text-primary">
+              <TabsTrigger
+                value="sim"
+                className="data-[state=active]:bg-primary-foreground data-[state=active]:text-primary"
+              >
                 <Smartphone className="h-4 w-4 mr-1" />
                 SIMs
               </TabsTrigger>
             </TabsList>
           </Tabs>
+
           {saleMode === "accessory" && (
             <div className="space-y-2">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-primary-foreground/60" />
-                <Input placeholder="Search..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-10 bg-primary-foreground/10 border-primary-foreground/20 text-primary-foreground placeholder:text-primary-foreground/60" />
+                <Input
+                  placeholder="Search..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-10 bg-primary-foreground/10 border-primary-foreground/20 text-primary-foreground placeholder:text-primary-foreground/60"
+                />
               </div>
+
               {categories.length > 0 && (
                 <Select value={categoryFilter} onValueChange={setCategoryFilter}>
                   <SelectTrigger className="bg-primary-foreground/10 border-primary-foreground/20 text-primary-foreground">
@@ -667,7 +906,9 @@ const NewSale = () => {
                   <SelectContent>
                     <SelectItem value="all">All Categories</SelectItem>
                     {categories.map((cat) => (
-                      <SelectItem key={cat.id} value={cat.id}>{cat.name}</SelectItem>
+                      <SelectItem key={cat.id} value={cat.id}>
+                        {cat.name}
+                      </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -676,21 +917,33 @@ const NewSale = () => {
           )}
         </div>
       </div>
+
       <div className="p-4">
         {saleMode === "accessory" ? (
           <>
             {filteredInventory.length === 0 ? (
-              <div className="text-center py-12"><Package className="h-16 w-16 mx-auto mb-3 opacity-50" /><p>No products</p></div>
+              <div className="text-center py-12">
+                <Package className="h-16 w-16 mx-auto mb-3 opacity-50" />
+                <p>No products</p>
+              </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
                 {filteredInventory.map((item) => (
-                  <Card key={item.id} className="p-2 cursor-pointer hover:shadow-md transition-shadow" onClick={() => addItemToCart(item)}>
+                  <Card
+                    key={item.id}
+                    className="p-2 cursor-pointer hover:shadow-md transition-shadow"
+                    onClick={() => addItemToCart(item)}
+                  >
                     <div className="aspect-square bg-muted rounded-md mb-1 flex items-center justify-center">
                       <Package className="h-8 w-8 text-muted-foreground" />
                     </div>
                     <h3 className="font-medium text-xs mb-0.5 line-clamp-2">{item.item_name}</h3>
-                    <p className="text-primary font-bold text-sm">{shopCurrency} {item.unit_price.toFixed(2)}</p>
-                    <Badge variant="secondary" className="text-xs">{item.stock_quantity}</Badge>
+                    <p className="text-primary font-bold text-sm">
+                      {shopCurrency} {item.unit_price.toFixed(2)}
+                    </p>
+                    <Badge variant="secondary" className="text-xs">
+                      {item.stock_quantity}
+                    </Badge>
                   </Card>
                 ))}
               </div>
@@ -699,11 +952,18 @@ const NewSale = () => {
         ) : saleMode === "phone" ? (
           <>
             {availablePhones.length === 0 ? (
-              <div className="text-center py-12"><Smartphone className="h-16 w-16 mx-auto mb-3 opacity-50" /><p>No phones available</p></div>
+              <div className="text-center py-12">
+                <Smartphone className="h-16 w-16 mx-auto mb-3 opacity-50" />
+                <p>No phones available</p>
+              </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {availablePhones.map((phone) => (
-                  <Card key={phone.id} className="p-3 cursor-pointer hover:shadow-md transition-shadow" onClick={() => addPhoneToCart(phone)}>
+                  <Card
+                    key={phone.id}
+                    className="p-3 cursor-pointer hover:shadow-md transition-shadow"
+                    onClick={() => addPhoneToCart(phone)}
+                  >
                     <div className="aspect-square bg-muted rounded-md mb-2 flex items-center justify-center">
                       <Smartphone className="h-12 w-12 text-muted-foreground" />
                     </div>
@@ -716,13 +976,16 @@ const NewSale = () => {
                         {shopCurrency} {phone.product_master_catalog.suggested_price}
                       </p>
                     )}
-                    <Badge variant="secondary" className="text-xs mt-1">Available</Badge>
+                    <Badge variant="secondary" className="text-xs mt-1">
+                      Available
+                    </Badge>
                   </Card>
                 ))}
               </div>
             )}
           </>
         ) : (
+          // SIM flow
           <div className="max-w-2xl mx-auto space-y-6">
             {!simCard && !isNewSim && !showSimBrowser && (
               <Card className="p-8 text-center bg-gradient-to-br from-green-50 to-white border-green-200">
@@ -730,17 +993,17 @@ const NewSale = () => {
                 <h2 className="text-2xl font-bold mb-2">Scan SIM Barcode</h2>
                 <p className="text-muted-foreground mb-6">Use the scanner to track SIM card sales</p>
                 <div className="space-y-3">
-                  <Button 
-                    onClick={() => setShowScanner(true)} 
-                    size="lg" 
+                  <Button
+                    onClick={openScanner}
+                    size="lg"
                     className="w-full max-w-xs bg-green-600 hover:bg-green-700 text-lg h-14"
                   >
                     <ScanBarcode className="h-6 w-6 mr-2" />
                     Start Scanning
                   </Button>
-                  <Button 
-                    onClick={() => setShowSimBrowser(true)} 
-                    size="lg" 
+                  <Button
+                    onClick={() => setShowSimBrowser(true)}
+                    size="lg"
                     variant="outline"
                     className="w-full max-w-xs text-lg h-14"
                   >
@@ -748,6 +1011,7 @@ const NewSale = () => {
                     Browse SIM Cards ({availableSims.length})
                   </Button>
                 </div>
+
                 <div className="mt-6 pt-6 border-t">
                   <Label className="text-sm font-medium">Or enter barcode manually</Label>
                   <div className="flex gap-2 mt-2">
@@ -757,12 +1021,12 @@ const NewSale = () => {
                       placeholder="Enter barcode..."
                       className="text-lg h-12"
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter' && scannedBarcode) {
+                        if (e.key === "Enter" && scannedBarcode) {
                           lookupSim(scannedBarcode);
                         }
                       }}
                     />
-                    <Button 
+                    <Button
                       onClick={() => scannedBarcode && lookupSim(scannedBarcode)}
                       size="lg"
                       disabled={!scannedBarcode || lookingUp}
@@ -771,11 +1035,7 @@ const NewSale = () => {
                       {lookingUp ? "..." : "Lookup"}
                     </Button>
                     {scannedBarcode && (
-                      <Button 
-                        onClick={() => setScannedBarcode("")}
-                        size="lg"
-                        variant="ghost"
-                      >
+                      <Button onClick={() => setScannedBarcode("")} size="lg" variant="ghost">
                         ×
                       </Button>
                     )}
@@ -795,6 +1055,7 @@ const NewSale = () => {
                     Back
                   </Button>
                 </div>
+
                 {availableSims.length === 0 ? (
                   <div className="text-center py-8">
                     <Package className="h-12 w-12 mx-auto mb-3 opacity-50" />
@@ -803,8 +1064,8 @@ const NewSale = () => {
                 ) : (
                   <div className="space-y-2 max-h-96 overflow-y-auto">
                     {availableSims.map((sim) => (
-                      <Card 
-                        key={sim.id} 
+                      <Card
+                        key={sim.id}
                         className="p-4 cursor-pointer hover:shadow-md transition-shadow"
                         onClick={() => {
                           setSimCard(sim);
@@ -832,9 +1093,12 @@ const NewSale = () => {
                   <AlertCircle className="h-6 w-6 text-orange-600 flex-shrink-0 mt-1" />
                   <div>
                     <h3 className="font-bold text-lg">New SIM Card</h3>
-                    <p className="text-sm text-muted-foreground">This barcode is not in the system. Register it below.</p>
+                    <p className="text-sm text-muted-foreground">
+                      This barcode is not in the system. Register it below.
+                    </p>
                   </div>
                 </div>
+
                 <div className="space-y-4">
                   <div>
                     <Label>Barcode *</Label>
@@ -844,46 +1108,52 @@ const NewSale = () => {
                     <Label>Product Name *</Label>
                     <Input
                       value={newSim.item_name}
-                      onChange={(e) => setNewSim({ ...newSim, item_name: e.target.value })}
+                      onChange={(e) => setNewSim((p) => ({ ...p, item_name: e.target.value }))}
                       placeholder="e.g., Safaricom SIM, Airtel SIM"
                       className="bg-white"
                     />
                   </div>
+
                   <div>
                     <Label>ICCID (Optional)</Label>
                     <Input
                       value={newSim.iccid}
-                      onChange={(e) => setNewSim({ ...newSim, iccid: e.target.value })}
+                      onChange={(e) => setNewSim((p) => ({ ...p, iccid: e.target.value }))}
                       placeholder="19-20 digit number"
                       className="bg-white"
                     />
                   </div>
+
                   <div>
                     <Label>Batch Number (Optional)</Label>
                     <Input
                       value={newSim.batch_number}
-                      onChange={(e) => setNewSim({ ...newSim, batch_number: e.target.value })}
+                      onChange={(e) => setNewSim((p) => ({ ...p, batch_number: e.target.value }))}
                       placeholder="Batch/Lot number"
                       className="bg-white"
                     />
                   </div>
+
                   <div>
                     <Label>Expiry Date (Optional)</Label>
                     <Input
                       type="date"
                       value={newSim.expiry_date}
-                      onChange={(e) => setNewSim({ ...newSim, expiry_date: e.target.value })}
+                      onChange={(e) => setNewSim((p) => ({ ...p, expiry_date: e.target.value }))}
                       className="bg-white"
                     />
                   </div>
-                  <Button onClick={handleRegisterSim} className="w-full bg-green-600 hover:bg-green-700" size="lg">
-                    Register SIM
-                  </Button>
-                  <Button 
-                    variant="outline" 
-                    onClick={reopenScanner}
-                    className="w-full"
+
+                  <Button
+                    onClick={handleRegisterSim}
+                    className="w-full bg-green-600 hover:bg-green-700"
+                    size="lg"
+                    disabled={isSubmitting}
                   >
+                    {isSubmitting ? "Registering..." : "Register SIM"}
+                  </Button>
+
+                  <Button variant="outline" onClick={reopenScanner} className="w-full">
                     Cancel
                   </Button>
                 </div>
@@ -899,6 +1169,7 @@ const NewSale = () => {
                     <p className="text-sm text-muted-foreground">Review details and complete sale</p>
                   </div>
                 </div>
+
                 <div className="space-y-3 mb-6 bg-white p-4 rounded-lg">
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Barcode:</span>
@@ -929,31 +1200,25 @@ const NewSale = () => {
                     </span>
                   </div>
                 </div>
-                
+
                 {simCard.status !== "sold" ? (
                   <>
-                    <Button 
-                      onClick={handleCompleteSim} 
-                      className="w-full bg-green-600 hover:bg-green-700 text-lg h-14 mb-3" 
+                    <Button
+                      onClick={handleCompleteSim}
+                      className="w-full bg-green-600 hover:bg-green-700 text-lg h-14 mb-3"
                       size="lg"
+                      disabled={isSubmitting}
                     >
                       <CheckCircle className="h-5 w-5 mr-2" />
-                      Complete Sale
+                      {isSubmitting ? "Processing..." : "Complete Sale"}
                     </Button>
-                    <Button 
-                      variant="outline" 
-                      onClick={reopenScanner}
-                      className="w-full"
-                    >
+
+                    <Button variant="outline" onClick={reopenScanner} className="w-full">
                       Scan Another
                     </Button>
                   </>
                 ) : (
-                  <Button 
-                    variant="outline" 
-                    onClick={reopenScanner}
-                    className="w-full"
-                  >
+                  <Button variant="outline" onClick={reopenScanner} className="w-full">
                     Scan Another
                   </Button>
                 )}
@@ -962,8 +1227,21 @@ const NewSale = () => {
           </div>
         )}
       </div>
-      <Button onClick={() => setShowScanner(true)} size="lg" className="fixed bottom-20 md:bottom-6 right-6 h-14 w-14 rounded-full shadow-lg z-30"><ScanBarcode className="h-6 w-6" /></Button>
-      {showScanner && <BarcodeScanner key={scannerKey} onScan={handleBarcodeScanned} onClose={() => setShowScanner(false)} />}
+
+      <Button
+        onClick={openScanner}
+        size="lg"
+        className="fixed bottom-20 md:bottom-6 right-6 h-14 w-14 rounded-full shadow-lg z-30"
+      >
+        <ScanBarcode className="h-6 w-6" />
+      </Button>
+
+      {/* Scanner modal (external component) */}
+      {showScanner && (
+        <BarcodeScanner key={scannerKey} onScan={handleBarcodeScanned} onClose={() => setShowScanner(false)} />
+      )}
+
+      {/* Lookup overlay */}
       {lookingUp && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-white p-6 rounded-lg">
