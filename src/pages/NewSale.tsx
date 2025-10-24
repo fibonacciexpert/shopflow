@@ -105,6 +105,7 @@ const NewSale: React.FC = () => {
     expiry_date: "",
   });
   const [showSimBrowser, setShowSimBrowser] = useState(false);
+  const [simPrice, setSimPrice] = useState(0);
 
   // UI panels
   const [cartOpen, setCartOpen] = useState(false);
@@ -369,6 +370,18 @@ const NewSale: React.FC = () => {
       if (data) {
         setSimCard(data);
         setIsNewSim(false);
+        
+        // Fetch SIM price from inventory or master catalog
+        const { data: invData } = await supabase
+          .from("inventory")
+          .select("unit_price, master_product_id, product_master_catalog(suggested_price)")
+          .eq("shop_id", selectedShopId)
+          .eq("product_type", "sim_card")
+          .maybeSingle();
+        
+        const price = invData?.product_master_catalog?.suggested_price || invData?.unit_price || 0;
+        setSimPrice(price);
+        
         if (data.status === "sold") {
           toast({ title: "Already Sold", description: "This SIM has already been sold", variant: "destructive" });
         }
@@ -636,9 +649,9 @@ const NewSale: React.FC = () => {
         .insert({
           agent_id: user.id,
           shop_id: selectedShopId,
-          total_amount: 0,
-          payment_method: "tracking",
-          notes: `SIM Card Sale - Barcode: ${simCard.barcode}`,
+          total_amount: simPrice,
+          payment_method: paymentMethod,
+          notes: `SIM Card Sale - ${simCard.barcode}${simCard.iccid ? ' (ICCID: ' + simCard.iccid + ')' : ''}`,
           status: "completed",
         })
         .select()
@@ -651,11 +664,12 @@ const NewSale: React.FC = () => {
 
       const { error: itemError } = await supabase.from("sales_items").insert({
         sale_id: saleData.id,
+        sim_card_id: simCard.id,
         inventory_id: simInventoryId,
-        item_name: `SIM Card - ${simCard.barcode}`,
+        item_name: `${simCard.item_name || 'SIM Card'} - ${simCard.barcode}`,
         quantity: 1,
-        unit_price: 0,
-        subtotal: 0,
+        unit_price: simPrice,
+        subtotal: simPrice,
       });
 
       if (itemError) {
@@ -678,7 +692,7 @@ const NewSale: React.FC = () => {
         return;
       }
 
-      toast({ title: "Success", description: "SIM sale recorded successfully", duration: 3000 });
+      toast({ title: "Success", description: `SIM sale completed: ${shopCurrency} ${simPrice.toFixed(2)}`, duration: 3000 });
 
       // Reset scanner & states, refresh SIM list
       reopenScanner();
@@ -697,6 +711,7 @@ const NewSale: React.FC = () => {
     setScannedBarcode("");
     setSimCard(null);
     setIsNewSim(false);
+    setSimPrice(0);
     setNewSim({ barcode: "", item_name: "", iccid: "", batch_number: "", expiry_date: "" });
     // close scanner
     setShowScanner(false);
@@ -1199,6 +1214,12 @@ const NewSale: React.FC = () => {
                       {simCard.status === "sold" ? "SOLD" : "AVAILABLE"}
                     </span>
                   </div>
+                  <div className="flex justify-between pt-2 border-t">
+                    <span className="text-muted-foreground">Price:</span>
+                    <span className="font-bold text-lg text-green-600">
+                      {shopCurrency} {simPrice.toFixed(2)}
+                    </span>
+                  </div>
                 </div>
 
                 {simCard.status !== "sold" ? (
@@ -1210,7 +1231,7 @@ const NewSale: React.FC = () => {
                       disabled={isSubmitting}
                     >
                       <CheckCircle className="h-5 w-5 mr-2" />
-                      {isSubmitting ? "Processing..." : "Complete Sale"}
+                      {isSubmitting ? "Processing..." : `Complete Sale - ${shopCurrency} ${simPrice.toFixed(2)}`}
                     </Button>
 
                     <Button variant="outline" onClick={reopenScanner} className="w-full">
