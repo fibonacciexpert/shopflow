@@ -101,14 +101,37 @@ export const CreateAllocationDialog = ({
   };
 
   const fetchAgents = async (targetShopId: string) => {
-    const { data } = await supabase
+    // Step 1: Get all active profiles in the shop
+    const { data: profiles, error: profileError } = await supabase
       .from("profiles")
       .select("id, full_name, phone")
       .eq("shop_id", targetShopId)
-      .eq("agent_mode", "field")
       .eq("status", "active");
 
-    if (data) setAgents(data);
+    if (profileError || !profiles) {
+      console.error("Error fetching profiles:", profileError);
+      setAgents([]);
+      return;
+    }
+
+    // Step 2: Filter to only users with "agent" role
+    const { data: roles, error: rolesError } = await supabase
+      .from("user_roles")
+      .select("user_id, role")
+      .in("user_id", profiles.map(p => p.id))
+      .eq("role", "agent");
+
+    if (rolesError) {
+      console.error("Error fetching roles:", rolesError);
+      setAgents([]);
+      return;
+    }
+
+    // Step 3: Match profiles with agent role
+    const agentIds = new Set(roles?.map(r => r.user_id) || []);
+    const agentProfiles = profiles.filter(p => agentIds.has(p.id));
+    
+    setAgents(agentProfiles);
   };
 
   const fetchSimCards = async (targetShopId: string) => {

@@ -25,7 +25,7 @@ interface User {
   status: string;
   role?: string;
   shop_name?: string;
-  email?: string;
+  email: string;
 }
 
 const Users = () => {
@@ -95,44 +95,66 @@ const Users = () => {
   const fetchUsers = async () => {
     setLoading(true);
     
-    // Build query based on role
-    let query = supabase
-      .from("profiles")
-      .select(`
-        id,
-        full_name,
-        phone,
-        shop_id,
-        status,
-        shops(name)
-      `);
-    
-    // Shop managers can only see users from their shop
-    if (userRole === 'shop_manager' && userShopId) {
-      query = query.eq('shop_id', userShopId);
+    try {
+      let query = supabase
+        .from("profiles")
+        .select(`
+          id,
+          full_name,
+          phone,
+          shop_id,
+          status,
+          shops(name),
+          user_roles(role)
+        `);
+
+      if (userRole === "shop_manager" && userShopId) {
+        query = query.eq("shop_id", userShopId);
+      }
+
+      const { data: profiles, error } = await query;
+
+      if (error) throw error;
+      if (!profiles) {
+        setUsers([]);
+        setLoading(false);
+        return;
+      }
+
+      // Fetch emails for all users
+      const userIds = profiles.map(p => p.id);
+      const emailPromises = userIds.map(async (userId) => {
+        const { data } = await supabase.functions.invoke('get-user-email', {
+          body: { user_id: userId }
+        });
+        return { userId, email: data?.email || "—" };
+      });
+
+      const emailResults = await Promise.all(emailPromises);
+      const emailMap = new Map(emailResults.map(e => [e.userId, e.email]));
+
+      const formattedUsers: User[] = profiles.map((profile: any) => ({
+        id: profile.id,
+        full_name: profile.full_name,
+        phone: profile.phone,
+        shop_id: profile.shop_id,
+        status: profile.status,
+        role: profile.user_roles?.[0]?.role || "agent",
+        shop_name: profile.shops?.name || "—",
+        email: emailMap.get(profile.id) || "—",
+      }));
+
+      setUsers(formattedUsers);
+    } catch (error: any) {
+      console.error("Error fetching users:", error);
+      toast({ 
+        title: "Error", 
+        description: "Failed to load users", 
+        variant: "destructive" 
+      });
+    } finally {
+      setLoading(false);
     }
-
-    const { data: profiles } = await query;
-
-    if (profiles) {
-      const usersWithRoles = await Promise.all(
-        profiles.map(async (profile) => {
-          const { data: roleData } = await supabase
-            .from("user_roles")
-            .select("role")
-            .eq("user_id", profile.id)
-            .maybeSingle();
-
-          return {
-            ...profile,
-            role: roleData?.role || "agent",
-            shop_name: (profile.shops as any)?.name || "No shop",
-          };
-        })
-      );
-      setUsers(usersWithRoles);
-    }
-    setLoading(false);
   };
 
   const generateStrongPassword = () => {
@@ -219,6 +241,7 @@ const Users = () => {
   const filteredUsers = users.filter(
     (u) =>
       u.full_name.toLowerCase().includes(search.toLowerCase()) ||
+      u.email?.toLowerCase().includes(search.toLowerCase()) ||
       u.phone?.includes(search) ||
       u.role?.toLowerCase().includes(search.toLowerCase())
   );
@@ -313,12 +336,25 @@ const Users = () => {
 
       if (profileError) throw profileError;
 
-      // Update role if changed
+      // Update role if changed - use DELETE + INSERT to handle missing records
       if (editingUser.role) {
+        const { data: currentUser } = await supabase.auth.getUser();
+        
+        // Delete existing role
+        await supabase
+          .from("user_roles")
+          .delete()
+          .eq("user_id", editingUser.id);
+
+        // Insert new role
         const { error: roleError } = await supabase
           .from("user_roles")
-          .update({ role: editingUser.role as any })
-          .eq("user_id", editingUser.id);
+          .insert({
+            user_id: editingUser.id,
+            role: editingUser.role as any,
+            assigned_by: currentUser.user?.id,
+            assigned_at: new Date().toISOString()
+          });
 
         if (roleError) throw roleError;
       }
@@ -375,10 +411,18 @@ const Users = () => {
   };
 
   const getStatusBadge = (status: string) => {
-    if (status === "active") return <Badge className="bg-green-600">Active</Badge>;
-    if (status === "completed") return <Badge variant="secondary">Completed</Badge>;
-    return <Badge variant="outline">{status}</Badge>;
+    switch (status) {
+      case "active":
+        return <Badge className="bg-green-500">Active</Badge>;
+      case "reconciled":
+        return <Badge className="bg-blue-500">Reconciled</Badge>;
+      case "cancelled":
+        return <Badge variant="destructive">Cancelled</Badge>;
+      default:
+        return <Badge variant="secondary">{status}</Badge>;
+    }
   };
+
 
   return (
     <div className="space-y-6">
@@ -542,6 +586,7 @@ const Users = () => {
               <TableHeader>
                 <TableRow>
                   <TableHead>Name</TableHead>
+                  <TableHead>Email</TableHead>
                   <TableHead>Phone</TableHead>
                   <TableHead>Role</TableHead>
                   <TableHead>Shop</TableHead>
@@ -553,6 +598,7 @@ const Users = () => {
                 {filteredUsers.map((user) => (
                   <TableRow key={user.id}>
                     <TableCell className="font-medium">{user.full_name}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">{user.email}</TableCell>
                     <TableCell>{user.phone || "—"}</TableCell>
                     <TableCell>
                       <Badge className={getRoleBadgeColor(user.role || "agent")}>
