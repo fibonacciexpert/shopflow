@@ -58,15 +58,20 @@ type SimCard = {
   status: string;
   expiry_date?: string | null;
   item_name?: string | null;
+  allocated_to_agent?: string | null;
+  allocation_id?: string | null;
+  allocated_at?: string | null;
 };
 
 const NewSale: React.FC = () => {
   const navigate = useNavigate();
-  const { user, userShopId, userRole } = useAuth();
+  const { user, userShopId, userRole, agentMode } = useAuth();
   const { toast } = useToast();
 
   // UI mode & selection
-  const [saleMode, setSaleMode] = useState<"accessory" | "sim" | "phone" | "airtime">("accessory");
+  const [saleMode, setSaleMode] = useState<"accessory" | "sim" | "phone" | "airtime">(
+    agentMode === 'field' ? 'sim' : 'accessory'
+  );
   const [shops, setShops] = useState<{ id: string; name: string }[]>([]);
   const [selectedShopId, setSelectedShopId] = useState<string>(userShopId || "");
   const [shopCurrency, setShopCurrency] = useState<string>("KES");
@@ -77,6 +82,9 @@ const NewSale: React.FC = () => {
   const [availableSims, setAvailableSims] = useState<SimCard[]>([]);
   const [availablePhones, setAvailablePhones] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
+  
+  // Agent allocations for field mode
+  const [agentAllocations, setAgentAllocations] = useState<any[]>([]);
 
   // UI / query state
   const [searchQuery, setSearchQuery] = useState("");
@@ -146,6 +154,7 @@ const NewSale: React.FC = () => {
           fetchAvailableSims(selectedShopId),
           fetchAvailablePhones(selectedShopId),
           fetchCategories(),
+          fetchAgentAllocations(),
         ]);
       } catch (err) {
         console.error("Load all error:", err);
@@ -160,7 +169,7 @@ const NewSale: React.FC = () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedShopId]);
+  }, [selectedShopId, agentMode]);
 
   // Filter inventory when searchQuery, inventory or categoryFilter changes
   useEffect(() => {
@@ -188,6 +197,16 @@ const NewSale: React.FC = () => {
   }, [searchQuery, inventory, categoryFilter, saleMode]);
 
   // ---------- Data fetching helpers ----------
+  async function fetchAgentAllocations() {
+    if (!user || agentMode !== 'field') return;
+    
+    const { data } = await supabase.rpc('get_agent_allocated_items', { 
+      p_agent_id: user.id 
+    });
+    
+    if (data) setAgentAllocations(data);
+  }
+
   async function fetchShops() {
     try {
       const { data, error } = await supabase.from("shops").select("id, name").eq("status", "active");
@@ -264,12 +283,24 @@ const NewSale: React.FC = () => {
     if (!shopId) shopId = selectedShopId;
     if (!shopId) return;
     try {
-    const { data, error } = await supabase
+    let query = supabase
       .from("inventory")
       .select("id, item_name, unit_price, stock_quantity, barcode, category_id, product_type")
       .eq("shop_id", shopId)
       .gt("stock_quantity", 0);
 
+    // Field agents: only show allocated airtime
+    if (agentMode === 'field') {
+      const allocatedInventoryIds = agentAllocations
+        .filter(a => a.product_type === 'airtime' && a.quantity_remaining > 0)
+        .map(a => a.inventory_id);
+      
+      query = query
+        .eq("product_type", "airtime")
+        .in("id", allocatedInventoryIds.length > 0 ? allocatedInventoryIds : ['00000000-0000-0000-0000-000000000000']); // dummy if empty
+    }
+
+      const { data, error } = await query;
       if (error) throw error;
       setInventory(data || []);
     } catch (err) {
@@ -282,12 +313,20 @@ const NewSale: React.FC = () => {
     if (!shopId) shopId = selectedShopId;
     if (!shopId) return;
     try {
-      const { data, error } = await supabase
+      let query = supabase
         .from("sim_cards")
         .select("*")
         .eq("shop_id", shopId)
-        .eq("status", "in_stock")
-        .order("created_at", { ascending: false });
+        .eq("status", "in_stock");
+
+      // Field agents: only show allocated SIMs
+      if (agentMode === 'field') {
+        query = query
+          .eq("allocated_to_agent", user?.id)
+          .not("allocation_id", "is", null);
+      }
+
+      const { data, error } = await query.order("created_at", { ascending: false });
 
       if (error) throw error;
       setAvailableSims(data || []);
@@ -598,6 +637,23 @@ const NewSale: React.FC = () => {
           toast({ title: "Error", description: "Failed to add accessory items", variant: "destructive" });
           return;
         }
+
+        // Update allocation quantities for field agents selling airtime
+        if (agentMode === 'field') {
+          for (const item of accessoryItems) {
+            if (item.inventoryId) {
+              try {
+                await supabase.rpc('increment_allocation_sold', {
+                  p_inventory_id: item.inventoryId,
+                  p_agent_id: user.id,
+                  p_quantity: item.quantity
+                });
+              } catch (error) {
+                console.error('Failed to update allocation quantity:', error);
+              }
+            }
+          }
+        }
       }
 
       // Phone items: create entry and mark phone sold
@@ -630,6 +686,7 @@ const NewSale: React.FC = () => {
       setNotes("");
       fetchInventory();
       fetchAvailablePhones();
+      fetchAgentAllocations(); // Refresh allocations for field agents
       navigate("/sales");
     } catch (err) {
       console.error("handleSubmit error:", err);
@@ -647,6 +704,28 @@ const NewSale: React.FC = () => {
     if (simCard.status === "sold") {
       toast({ title: "Error", description: "This SIM has already been sold", variant: "destructive" });
       return;
+    }
+
+    // Field agent validation
+    if (agentMode === 'field') {
+      if (simCard.allocated_to_agent !== user.id) {
+        toast({ 
+          title: "Error", 
+          description: "This SIM is not allocated to you",
+          variant: "destructive" 
+        });
+        return;
+      }
+      
+      // Force price to 0 for field agents
+      if (simPrice !== 0) {
+        setSimPrice(0);
+        toast({ 
+          title: "Price adjusted", 
+          description: "Promotional SIMs are free (price = 0)",
+        });
+        return;
+      }
     }
 
     setIsSubmitting(true);
@@ -704,6 +783,7 @@ const NewSale: React.FC = () => {
       // Reset scanner & states, refresh SIM list
       reopenScanner();
       fetchAvailableSims();
+      fetchAgentAllocations(); // Refresh allocations for field agents
     } catch (err) {
       console.error("handleCompleteSim error:", err);
       toast({ title: "Error", description: "Failed to complete SIM sale", variant: "destructive" });
@@ -886,6 +966,7 @@ const NewSale: React.FC = () => {
             <TabsList className="grid w-full grid-cols-4 bg-primary-foreground/10">
               <TabsTrigger
                 value="accessory"
+                disabled={agentMode === 'field'}
                 className="data-[state=active]:bg-primary-foreground data-[state=active]:text-primary"
               >
                 <Package className="h-4 w-4 mr-1" />
@@ -900,6 +981,7 @@ const NewSale: React.FC = () => {
               </TabsTrigger>
               <TabsTrigger
                 value="phone"
+                disabled={agentMode === 'field'}
                 className="data-[state=active]:bg-primary-foreground data-[state=active]:text-primary"
               >
                 <Smartphone className="h-4 w-4 mr-1" />

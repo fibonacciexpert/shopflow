@@ -9,6 +9,8 @@ interface AuthContextType {
   loading: boolean;
   userRole: string | null;
   userShopId: string | null;
+  agentMode: string | null;
+  refreshAgentMode: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<{ error: any }>;
   signUp: (email: string, password: string, fullName: string, phone: string) => Promise<{ error: any }>;
   signOut: () => Promise<void>;
@@ -22,6 +24,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [loading, setLoading] = useState(true);
   const [userRole, setUserRole] = useState<string | null>(null);
   const [userShopId, setUserShopId] = useState<string | null>(null);
+  const [agentMode, setAgentMode] = useState<string | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -38,6 +41,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         } else {
           setUserRole(null);
           setUserShopId(null);
+          setAgentMode(null);
         }
       }
     );
@@ -70,15 +74,16 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         setUserRole(sortedRoles[0].role);
       }
 
-      // Get user shop_id
+      // Get user shop_id and agent_mode
       const { data: profileData } = await supabase
         .from("profiles")
-        .select("shop_id")
+        .select("shop_id, agent_mode")
         .eq("id", userId)
         .maybeSingle();
 
       if (profileData) {
         setUserShopId(profileData.shop_id);
+        setAgentMode(profileData.agent_mode || 'shop');
       }
     } catch (error) {
       console.error("Error fetching user data:", error);
@@ -110,10 +115,25 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     return { error };
   };
 
+  const refreshAgentMode = async () => {
+    if (!user) return;
+    
+    const { data } = await supabase
+      .from("profiles")
+      .select("agent_mode")
+      .eq("id", user.id)
+      .maybeSingle();
+    
+    if (data) {
+      setAgentMode(data.agent_mode || 'shop');
+    }
+  };
+
   const signOut = async () => {
     await supabase.auth.signOut();
     setUserRole(null);
     setUserShopId(null);
+    setAgentMode(null);
     navigate("/auth");
   };
 
@@ -125,6 +145,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         loading,
         userRole,
         userShopId,
+        agentMode,
+        refreshAgentMode,
         signIn,
         signUp,
         signOut,

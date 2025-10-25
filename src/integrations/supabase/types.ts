@@ -14,6 +14,141 @@ export type Database = {
   }
   public: {
     Tables: {
+      agent_allocation_items: {
+        Row: {
+          allocated_at: string | null
+          allocation_id: string
+          denomination: number | null
+          id: string
+          inventory_id: string | null
+          item_name: string
+          loss_action_taken: string | null
+          loss_reason: string | null
+          network_provider: string | null
+          product_type: string
+          quantity_allocated: number | null
+          quantity_returned: number | null
+          quantity_sold: number | null
+          reconciled_at: string | null
+          sim_card_id: string | null
+          unit_price: number | null
+        }
+        Insert: {
+          allocated_at?: string | null
+          allocation_id: string
+          denomination?: number | null
+          id?: string
+          inventory_id?: string | null
+          item_name: string
+          loss_action_taken?: string | null
+          loss_reason?: string | null
+          network_provider?: string | null
+          product_type: string
+          quantity_allocated?: number | null
+          quantity_returned?: number | null
+          quantity_sold?: number | null
+          reconciled_at?: string | null
+          sim_card_id?: string | null
+          unit_price?: number | null
+        }
+        Update: {
+          allocated_at?: string | null
+          allocation_id?: string
+          denomination?: number | null
+          id?: string
+          inventory_id?: string | null
+          item_name?: string
+          loss_action_taken?: string | null
+          loss_reason?: string | null
+          network_provider?: string | null
+          product_type?: string
+          quantity_allocated?: number | null
+          quantity_returned?: number | null
+          quantity_sold?: number | null
+          reconciled_at?: string | null
+          sim_card_id?: string | null
+          unit_price?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_allocation_items_allocation_id_fkey"
+            columns: ["allocation_id"]
+            isOneToOne: false
+            referencedRelation: "agent_allocations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_allocation_items_inventory_id_fkey"
+            columns: ["inventory_id"]
+            isOneToOne: false
+            referencedRelation: "inventory"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_allocation_items_sim_card_id_fkey"
+            columns: ["sim_card_id"]
+            isOneToOne: false
+            referencedRelation: "sim_cards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_allocations: {
+        Row: {
+          agent_id: string
+          allocated_by: string
+          allocation_date: string | null
+          allocation_number: string | null
+          created_at: string | null
+          id: string
+          notes: string | null
+          reconciled_at: string | null
+          reconciled_by: string | null
+          reconciliation_notes: string | null
+          shop_id: string
+          status: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          agent_id: string
+          allocated_by: string
+          allocation_date?: string | null
+          allocation_number?: string | null
+          created_at?: string | null
+          id?: string
+          notes?: string | null
+          reconciled_at?: string | null
+          reconciled_by?: string | null
+          reconciliation_notes?: string | null
+          shop_id: string
+          status?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          agent_id?: string
+          allocated_by?: string
+          allocation_date?: string | null
+          allocation_number?: string | null
+          created_at?: string | null
+          id?: string
+          notes?: string | null
+          reconciled_at?: string | null
+          reconciled_by?: string | null
+          reconciliation_notes?: string | null
+          shop_id?: string
+          status?: string | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_allocations_shop_id_fkey"
+            columns: ["shop_id"]
+            isOneToOne: false
+            referencedRelation: "shops"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       audit_logs: {
         Row: {
           action: string
@@ -386,6 +521,7 @@ export type Database = {
       }
       profiles: {
         Row: {
+          agent_mode: string | null
           created_at: string | null
           full_name: string
           id: string
@@ -395,6 +531,7 @@ export type Database = {
           updated_at: string | null
         }
         Insert: {
+          agent_mode?: string | null
           created_at?: string | null
           full_name: string
           id: string
@@ -404,6 +541,7 @@ export type Database = {
           updated_at?: string | null
         }
         Update: {
+          agent_mode?: string | null
           created_at?: string | null
           full_name?: string
           id?: string
@@ -598,6 +736,9 @@ export type Database = {
       sim_cards: {
         Row: {
           activation_date: string | null
+          allocated_at: string | null
+          allocated_to_agent: string | null
+          allocation_id: string | null
           barcode: string
           batch_number: string | null
           created_at: string | null
@@ -620,6 +761,9 @@ export type Database = {
         }
         Insert: {
           activation_date?: string | null
+          allocated_at?: string | null
+          allocated_to_agent?: string | null
+          allocation_id?: string | null
           barcode: string
           batch_number?: string | null
           created_at?: string | null
@@ -642,6 +786,9 @@ export type Database = {
         }
         Update: {
           activation_date?: string | null
+          allocated_at?: string | null
+          allocated_to_agent?: string | null
+          allocation_id?: string | null
           barcode?: string
           batch_number?: string | null
           created_at?: string | null
@@ -663,6 +810,13 @@ export type Database = {
           updated_at?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "sim_cards_allocation_id_fkey"
+            columns: ["allocation_id"]
+            isOneToOne: false
+            referencedRelation: "agent_allocations"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "sim_cards_inventory_id_fkey"
             columns: ["inventory_id"]
@@ -885,6 +1039,25 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      get_active_allocations_count: {
+        Args: { p_agent_id: string }
+        Returns: number
+      }
+      get_agent_allocated_items: {
+        Args: { p_agent_id: string }
+        Returns: {
+          allocation_id: string
+          denomination: number
+          inventory_id: string
+          item_name: string
+          network_provider: string
+          product_type: string
+          quantity_allocated: number
+          quantity_remaining: number
+          quantity_sold: number
+          unit_price: number
+        }[]
+      }
       get_recent_login_history: {
         Args: { limit_count?: number }
         Returns: {
@@ -902,6 +1075,10 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      increment_allocation_sold: {
+        Args: { p_agent_id: string; p_inventory_id: string; p_quantity: number }
+        Returns: undefined
       }
     }
     Enums: {
