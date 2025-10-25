@@ -63,24 +63,76 @@ const Users = () => {
 
   const fetchAllocations = async () => {
     setLoading(true);
-    let query = supabase
-      .from("agent_allocations")
-      .select(`
-        *,
-        agent:agent_id(full_name, phone),
-        shop:shop_id(name),
-        items:agent_allocation_items(count)
-      `)
-      .order("allocation_date", { ascending: false });
+    try {
+      let query = supabase
+        .from("agent_allocations")
+        .select("*")
+        .order("allocation_date", { ascending: false });
 
-    // Shop managers only see allocations for their shop
-    if (userRole === "shop_manager" && userShopId) {
-      query = query.eq("shop_id", userShopId);
+      // Shop managers only see allocations for their shop
+      if (userRole === "shop_manager" && userShopId) {
+        query = query.eq("shop_id", userShopId);
+      }
+
+      const { data: allocationsData, error } = await query;
+
+      if (error) throw error;
+      if (!allocationsData) {
+        setAllocations([]);
+        setLoading(false);
+        return;
+      }
+
+      // Fetch agent details
+      const agentIds = [...new Set(allocationsData.map(a => a.agent_id).filter(Boolean))];
+      const { data: agentsData } = await supabase
+        .from("profiles")
+        .select("id, full_name, phone")
+        .in("id", agentIds);
+
+      const agentMap = new Map(agentsData?.map(a => [a.id, { full_name: a.full_name, phone: a.phone }]) || []);
+
+      // Fetch shop names
+      const shopIds = [...new Set(allocationsData.map(a => a.shop_id).filter(Boolean))];
+      const { data: shopsData } = await supabase
+        .from("shops")
+        .select("id, name")
+        .in("id", shopIds);
+
+      const shopMap = new Map(shopsData?.map(s => [s.id, { name: s.name }]) || []);
+
+      // Fetch item counts
+      const allocationIds = allocationsData.map(a => a.id);
+      const { data: itemsData } = await supabase
+        .from("agent_allocation_items")
+        .select("allocation_id")
+        .in("allocation_id", allocationIds);
+
+      const itemCountMap = new Map();
+      itemsData?.forEach(item => {
+        const count = itemCountMap.get(item.allocation_id) || 0;
+        itemCountMap.set(item.allocation_id, count + 1);
+      });
+
+      // Build final allocations array
+      const enrichedAllocations = allocationsData.map(allocation => ({
+        ...allocation,
+        agent: agentMap.get(allocation.agent_id) || { full_name: "Unknown", phone: "" },
+        shop: shopMap.get(allocation.shop_id) || { name: "Unknown" },
+        items: [{ count: itemCountMap.get(allocation.id) || 0 }],
+      }));
+
+      setAllocations(enrichedAllocations);
+    } catch (error: any) {
+      console.error("Error fetching allocations:", error);
+      toast({
+        title: "Error",
+        description: "Failed to load allocations",
+        variant: "destructive"
+      });
+    } finally {
+      setLoading(false);
     }
-
-    const { data } = await query;
-    if (data) setAllocations(data);
-    setLoading(false);
   };
 
   const fetchUsers = async () => {
@@ -89,15 +141,7 @@ const Users = () => {
     try {
       let query = supabase
         .from("profiles")
-        .select(`
-          id,
-          full_name,
-          phone,
-          shop_id,
-          status,
-          shops(name),
-          user_roles(role)
-        `);
+        .select("id, full_name, phone, shop_id, status");
 
       if (userRole === "shop_manager" && userShopId) {
         query = query.eq("shop_id", userShopId);
@@ -112,8 +156,25 @@ const Users = () => {
         return;
       }
 
-      // Fetch emails for all users
+      // Fetch shop names
+      const shopIds = [...new Set(profiles.map(p => p.shop_id).filter(Boolean))];
+      const { data: shopsData } = await supabase
+        .from("shops")
+        .select("id, name")
+        .in("id", shopIds);
+
+      const shopMap = new Map(shopsData?.map(s => [s.id, s.name]) || []);
+
+      // Fetch user roles
       const userIds = profiles.map(p => p.id);
+      const { data: rolesData } = await supabase
+        .from("user_roles")
+        .select("user_id, role")
+        .in("user_id", userIds);
+
+      const roleMap = new Map(rolesData?.map(r => [r.user_id, r.role]) || []);
+
+      // Fetch emails for all users
       const emailPromises = userIds.map(async (userId) => {
         const { data } = await supabase.functions.invoke('get-user-email', {
           body: { user_id: userId }
@@ -124,14 +185,15 @@ const Users = () => {
       const emailResults = await Promise.all(emailPromises);
       const emailMap = new Map(emailResults.map(e => [e.userId, e.email]));
 
+      // Build users array
       const formattedUsers: User[] = profiles.map((profile: any) => ({
         id: profile.id,
         full_name: profile.full_name,
         phone: profile.phone,
         shop_id: profile.shop_id,
         status: profile.status,
-        role: profile.user_roles?.[0]?.role || "agent",
-        shop_name: profile.shops?.name || "—",
+        role: roleMap.get(profile.id) || "agent",
+        shop_name: shopMap.get(profile.shop_id) || "—",
         email: emailMap.get(profile.id) || "—",
       }));
 
@@ -149,13 +211,6 @@ const Users = () => {
   };
 
 
-  const filteredUsers = users.filter(
-    (u) =>
-      u.full_name.toLowerCase().includes(search.toLowerCase()) ||
-      u.email?.toLowerCase().includes(search.toLowerCase()) ||
-      u.phone?.includes(search) ||
-      u.role?.toLowerCase().includes(search.toLowerCase())
-  );
 
   const getRoleBadgeColor = (role: string) => {
     switch (role) {
@@ -251,7 +306,7 @@ const Users = () => {
               </div>
 
               <UserTable
-                users={filteredUsers}
+                users={users}
                 search={search}
                 loading={loading}
                 userRole={userRole}
