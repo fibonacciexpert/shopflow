@@ -6,13 +6,16 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Search, Edit, Shield, Copy, Key, Eye, EyeOff, Ban, CheckCircle, MoreVertical, Trash2 } from "lucide-react";
+import { Plus, Search, Edit, Shield, Copy, Key, Eye, EyeOff, Ban, CheckCircle, MoreVertical, Trash2, Package } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CreateAllocationDialog } from "@/components/CreateAllocationDialog";
+import { ReconcileAllocationDialog } from "@/components/ReconcileAllocationDialog";
 
 interface User {
   id: string;
@@ -39,11 +42,21 @@ const Users = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [shops, setShops] = useState<any[]>([]);
   const { toast } = useToast();
+  
+  // Allocations state
+  const [activeTab, setActiveTab] = useState("users");
+  const [allocations, setAllocations] = useState<any[]>([]);
+  const [createAllocationOpen, setCreateAllocationOpen] = useState(false);
+  const [reconcileAllocationOpen, setReconcileAllocationOpen] = useState(false);
+  const [selectedAllocationId, setSelectedAllocationId] = useState<string | null>(null);
 
   useEffect(() => {
     fetchUsers();
     fetchShops();
-  }, []);
+    if (activeTab === "allocations") {
+      fetchAllocations();
+    }
+  }, [activeTab]);
 
   // Auto-set shop for shop_managers when dialog opens
   useEffect(() => {
@@ -55,6 +68,28 @@ const Users = () => {
   const fetchShops = async () => {
     const { data } = await supabase.from("shops").select("id, name").eq("status", "active");
     if (data) setShops(data);
+  };
+
+  const fetchAllocations = async () => {
+    setLoading(true);
+    let query = supabase
+      .from("agent_allocations")
+      .select(`
+        *,
+        agent:agent_id(full_name, phone),
+        shop:shop_id(name),
+        items:agent_allocation_items(count)
+      `)
+      .order("allocation_date", { ascending: false });
+
+    // Shop managers only see allocations for their shop
+    if (userRole === "shop_manager" && userShopId) {
+      query = query.eq("shop_id", userShopId);
+    }
+
+    const { data } = await query;
+    if (data) setAllocations(data);
+    setLoading(false);
   };
 
   const fetchUsers = async () => {
@@ -334,12 +369,23 @@ const Users = () => {
     }
   };
 
+  const openReconcileDialog = (allocationId: string) => {
+    setSelectedAllocationId(allocationId);
+    setReconcileAllocationOpen(true);
+  };
+
+  const getStatusBadge = (status: string) => {
+    if (status === "active") return <Badge className="bg-green-600">Active</Badge>;
+    if (status === "completed") return <Badge variant="secondary">Completed</Badge>;
+    return <Badge variant="outline">{status}</Badge>;
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold">User Management</h1>
-          <p className="text-muted-foreground">Manage users, roles, and shop assignments</p>
+          <p className="text-muted-foreground">Manage users, roles, and field agent allocations</p>
         </div>
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>
@@ -462,7 +508,14 @@ const Users = () => {
         </Dialog>
       </div>
 
-      <Card>
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
+        <TabsList>
+          <TabsTrigger value="users">Users</TabsTrigger>
+          <TabsTrigger value="allocations">Field Agent Allocations</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="users" className="mt-6">
+          <Card>
         <CardHeader>
           <CardTitle>All Users</CardTitle>
           <CardDescription>Search and manage user accounts</CardDescription>
@@ -547,6 +600,78 @@ const Users = () => {
           )}
         </CardContent>
       </Card>
+        </TabsContent>
+
+        <TabsContent value="allocations" className="mt-6">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div>
+                <CardTitle>Field Agent Allocations</CardTitle>
+                <CardDescription>Manage field agent stock allocations</CardDescription>
+              </div>
+              <Button onClick={() => setCreateAllocationOpen(true)} className="gap-2">
+                <Package className="h-4 w-4" />
+                New Allocation
+              </Button>
+            </CardHeader>
+            <CardContent>
+              {loading ? (
+                <div className="text-center py-8 text-muted-foreground">Loading...</div>
+              ) : allocations.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">No allocations found</div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Allocation #</TableHead>
+                      <TableHead>Agent</TableHead>
+                      <TableHead>Shop</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Items</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {allocations.map((allocation) => (
+                      <TableRow key={allocation.id}>
+                        <TableCell className="font-mono text-xs">
+                          {allocation.allocation_number}
+                        </TableCell>
+                        <TableCell>
+                          {allocation.agent?.full_name}
+                          <div className="text-xs text-muted-foreground">
+                            {allocation.agent?.phone}
+                          </div>
+                        </TableCell>
+                        <TableCell>{allocation.shop?.name}</TableCell>
+                        <TableCell>
+                          {new Date(allocation.allocation_date).toLocaleDateString()}
+                        </TableCell>
+                        <TableCell>
+                          {allocation.items?.[0]?.count || 0} items
+                        </TableCell>
+                        <TableCell>{getStatusBadge(allocation.status)}</TableCell>
+                        <TableCell className="text-right">
+                          {allocation.status === "active" && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => openReconcileDialog(allocation.id)}
+                            >
+                              Reconcile
+                            </Button>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
 
       {/* Edit User Dialog */}
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
@@ -664,6 +789,21 @@ const Users = () => {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Allocation Dialogs */}
+      <CreateAllocationDialog
+        open={createAllocationOpen}
+        onOpenChange={setCreateAllocationOpen}
+        shopId={userShopId || ""}
+        onSuccess={fetchAllocations}
+      />
+      
+      <ReconcileAllocationDialog
+        open={reconcileAllocationOpen}
+        onOpenChange={setReconcileAllocationOpen}
+        allocationId={selectedAllocationId}
+        onSuccess={fetchAllocations}
+      />
     </div>
   );
 };
