@@ -42,12 +42,14 @@ type SaleItem = {
   uid?: string; // unified id for react keys
   inventoryId?: string;
   phoneId?: string;
-  itemType: "accessory" | "phone";
+  simCardId?: string;
+  itemType: "accessory" | "phone" | "sim";
   name: string;
   quantity: number;
   price: number;
   subtotal: number;
   imei?: string;
+  barcode?: string;
 };
 
 type SimCard = {
@@ -566,6 +568,40 @@ const NewSale: React.FC = () => {
     });
   };
 
+  const addSimToCart = (sim: SimCard) => {
+    setSaleItems((prev) => {
+      const exists = prev.find((s) => s.simCardId === sim.id);
+      if (exists) {
+        toast({ title: "Already in cart", description: "This SIM is already added", variant: "destructive" });
+        return prev;
+      }
+      
+      const item: SaleItem = {
+        uid: sim.id,
+        simCardId: sim.id,
+        inventoryId: simInventoryId || undefined,
+        itemType: "sim",
+        name: `${sim.item_name || 'SIM Card'} - ${sim.barcode}`,
+        quantity: 1,
+        price: simPrice,
+        subtotal: simPrice,
+        barcode: sim.barcode,
+      };
+      
+      toast({ title: "Added to cart", description: sim.item_name || "SIM Card" });
+      setCartOpen(true);
+      
+      // Reset SIM flow
+      setScannedBarcode("");
+      setSimCard(null);
+      setIsNewSim(false);
+      setSimPrice(0);
+      setShowScanner(false);
+      
+      return [...prev, item];
+    });
+  };
+
   const updateQuantity = (inventoryId: string, newQty: number) => {
     setSaleItems((prev) => {
       const target = prev.find((s) => s.inventoryId === inventoryId);
@@ -586,7 +622,7 @@ const NewSale: React.FC = () => {
   };
 
   const removeItem = (id: string) => {
-    setSaleItems((prev) => prev.filter((s) => s.inventoryId !== id && s.phoneId !== id));
+    setSaleItems((prev) => prev.filter((s) => s.inventoryId !== id && s.phoneId !== id && s.simCardId !== id));
   };
 
   // ---------- Submissions ----------
@@ -661,7 +697,7 @@ const NewSale: React.FC = () => {
       for (const phoneItem of phoneItems) {
         const { error: itemError } = await supabase.from("sales_items").insert({
           sale_id: saleData.id,
-          inventory_id: phoneItem.phoneId || null, // keep inventory link if available
+          inventory_id: phoneItem.phoneId || null,
           item_name: `${phoneItem.name}${phoneItem.imei ? ` - IMEI: ${phoneItem.imei}` : ""}`,
           quantity: 1,
           unit_price: phoneItem.price,
@@ -671,7 +707,6 @@ const NewSale: React.FC = () => {
         if (itemError) {
           toast({ title: "Error", description: "Failed to add phone item", variant: "destructive" });
         } else {
-          // mark phone as sold
           const { error: updateError } = await supabase
             .from("phones")
             .update({ status: "sold", sold_in_sale_id: saleData.id })
@@ -680,13 +715,43 @@ const NewSale: React.FC = () => {
         }
       }
 
+      // SIM items: create entry and mark SIM sold
+      const simItems = saleItems.filter((i) => i.itemType === "sim");
+      for (const simItem of simItems) {
+        const { error: itemError } = await supabase.from("sales_items").insert({
+          sale_id: saleData.id,
+          sim_card_id: simItem.simCardId || null,
+          inventory_id: simItem.inventoryId || null,
+          item_name: simItem.name,
+          quantity: 1,
+          unit_price: simItem.price,
+          subtotal: simItem.subtotal,
+        });
+
+        if (itemError) {
+          toast({ title: "Error", description: "Failed to add SIM item", variant: "destructive" });
+        } else {
+          const { error: updateError } = await supabase
+            .from("sim_cards")
+            .update({
+              status: "sold",
+              sold_in_sale_id: saleData.id,
+              sold_by: user.id,
+              sold_at: new Date().toISOString(),
+            })
+            .eq("id", simItem.simCardId);
+          if (updateError) console.error("Failed to update SIM status:", updateError);
+        }
+      }
+
       toast({ title: "Success", description: `Sale completed: ${shopCurrency} ${total.toFixed(2)}` });
-      // reset cart & refresh limited data
+      // reset cart & refresh data
       setSaleItems([]);
       setNotes("");
       fetchInventory();
       fetchAvailablePhones();
-      fetchAgentAllocations(); // Refresh allocations for field agents
+      fetchAvailableSims();
+      fetchAgentAllocations();
       navigate("/sales");
     } catch (err) {
       console.error("handleSubmit error:", err);
@@ -696,9 +761,9 @@ const NewSale: React.FC = () => {
     }
   };
 
-  const handleCompleteSim = async () => {
-    if (!simCard || !user || !selectedShopId || !simInventoryId) {
-      toast({ title: "Error", description: "Missing required data", variant: "destructive" });
+  const handleCompleteSim = () => {
+    if (!simCard) {
+      toast({ title: "Error", description: "No SIM selected", variant: "destructive" });
       return;
     }
     if (simCard.status === "sold") {
@@ -708,7 +773,7 @@ const NewSale: React.FC = () => {
 
     // Field agent validation
     if (agentMode === 'field') {
-      if (simCard.allocated_to_agent !== user.id) {
+      if (simCard.allocated_to_agent !== user?.id) {
         toast({ 
           title: "Error", 
           description: "This SIM is not allocated to you",
@@ -728,68 +793,8 @@ const NewSale: React.FC = () => {
       }
     }
 
-    setIsSubmitting(true);
-    try {
-      const { data: saleData, error: saleError } = await supabase
-        .from("sales")
-        .insert({
-          agent_id: user.id,
-          shop_id: selectedShopId,
-          total_amount: simPrice,
-          payment_method: paymentMethod,
-          notes: `SIM Card Sale - ${simCard.barcode}${simCard.iccid ? ' (ICCID: ' + simCard.iccid + ')' : ''}`,
-          status: "completed",
-        })
-        .select()
-        .single();
-
-      if (saleError || !saleData) {
-        toast({ title: "Error", description: "Failed to create sale record", variant: "destructive" });
-        return;
-      }
-
-      const { error: itemError } = await supabase.from("sales_items").insert({
-        sale_id: saleData.id,
-        sim_card_id: simCard.id,
-        inventory_id: simInventoryId,
-        item_name: `${simCard.item_name || 'SIM Card'} - ${simCard.barcode}`,
-        quantity: 1,
-        unit_price: simPrice,
-        subtotal: simPrice,
-      });
-
-      if (itemError) {
-        toast({ title: "Error", description: "Failed to create sale item", variant: "destructive" });
-        return;
-      }
-
-      const { error: updateError } = await supabase
-        .from("sim_cards")
-        .update({
-          status: "sold",
-          sold_in_sale_id: saleData.id,
-          sold_by: user.id,
-          sold_at: new Date().toISOString(),
-        })
-        .eq("id", simCard.id);
-
-      if (updateError) {
-        toast({ title: "Error", description: "Failed to update SIM status", variant: "destructive" });
-        return;
-      }
-
-      toast({ title: "Success", description: `SIM sale completed: ${shopCurrency} ${simPrice.toFixed(2)}`, duration: 3000 });
-
-      // Reset scanner & states, refresh SIM list
-      reopenScanner();
-      fetchAvailableSims();
-      fetchAgentAllocations(); // Refresh allocations for field agents
-    } catch (err) {
-      console.error("handleCompleteSim error:", err);
-      toast({ title: "Error", description: "Failed to complete SIM sale", variant: "destructive" });
-    } finally {
-      setIsSubmitting(false);
-    }
+    // Add SIM to cart instead of immediate sale
+    addSimToCart(simCard);
   };
 
   // Reopen scanner helper - forces remount and clears refs to prevent duplicate scans
@@ -870,7 +875,7 @@ const NewSale: React.FC = () => {
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                onClick={() => removeItem(item.inventoryId || item.phoneId || "")}
+                                onClick={() => removeItem(item.inventoryId || item.phoneId || item.simCardId || "")}
                                 className="h-8 w-8"
                               >
                                 <Trash2 className="h-4 w-4 text-destructive" />
@@ -898,7 +903,7 @@ const NewSale: React.FC = () => {
                                   </Button>
                                 </div>
                               ) : (
-                                <Badge variant="secondary">Qty: {item.quantity}</Badge>
+                                <Badge variant="secondary">Qty: 1</Badge>
                               )}
                               <p className="font-bold">
                                 {shopCurrency} {item.subtotal.toFixed(2)}

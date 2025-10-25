@@ -3,18 +3,10 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Plus } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
-import { formatCurrency } from "@/lib/utils";
+import { SalesFilters } from "@/components/sales/SalesFilters";
+import { SalesTable } from "@/components/sales/SalesTable";
+import { DeleteSaleDialog } from "@/components/sales/DeleteSaleDialog";
 
 interface Sale {
   id: string;
@@ -23,8 +15,12 @@ interface Sale {
   status: string;
   created_at: string;
   agent_id: string;
+  shop_id: string;
   agent_profile?: {
     full_name: string;
+  };
+  shop?: {
+    name: string;
   };
 }
 
@@ -34,6 +30,8 @@ const Sales = () => {
   const [sales, setSales] = useState<Sale[]>([]);
   const [currencyCode, setCurrencyCode] = useState("KES");
   const [loading, setLoading] = useState(true);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deletingSale, setDeletingSale] = useState<Sale | null>(null);
 
   useEffect(() => {
     if (user) {
@@ -58,27 +56,30 @@ const Sales = () => {
       const { data: salesData, error } = await query;
       if (error) throw error;
 
-      // Fetch agent profiles separately
       if (salesData && salesData.length > 0) {
+        // Fetch agent profiles and shop names in parallel
         const agentIds = [...new Set(salesData.map(s => s.agent_id))];
-        const { data: profilesData } = await supabase
-          .from("profiles")
-          .select("id, full_name")
-          .in("id", agentIds);
+        const shopIds = [...new Set(salesData.map(s => s.shop_id).filter(Boolean))];
+
+        const [{ data: profilesData }, { data: shopsData }] = await Promise.all([
+          supabase.from("profiles").select("id, full_name").in("id", agentIds),
+          supabase.from("shops").select("id, name, currency_code").in("id", shopIds),
+        ]);
 
         const profilesMap = new Map(profilesData?.map(p => [p.id, p]) || []);
-        
+        const shopsMap = new Map(shopsData?.map(s => [s.id, s]) || []);
+
         const enrichedSales = salesData.map(sale => ({
           ...sale,
-          agent_profile: profilesMap.get(sale.agent_id)
+          agent_profile: profilesMap.get(sale.agent_id),
+          shop: shopsMap.get(sale.shop_id),
         }));
-        
+
         setSales(enrichedSales);
 
-        // Fetch currency from first sale's shop
-        if (salesData[0]?.shop_id) {
-          const { data: shopData } = await supabase.from("shops").select("currency_code").eq("id", salesData[0].shop_id).single();
-          if (shopData) setCurrencyCode(shopData.currency_code);
+        // Set currency from first shop
+        if (salesData[0]?.shop_id && shopsMap.has(salesData[0].shop_id)) {
+          setCurrencyCode(shopsMap.get(salesData[0].shop_id)?.currency_code || "KES");
         }
       } else {
         setSales([]);
@@ -90,33 +91,27 @@ const Sales = () => {
     }
   };
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "completed":
-        return "bg-success text-success-foreground";
-      case "pending":
-        return "bg-warning text-warning-foreground";
-      case "cancelled":
-        return "bg-destructive text-destructive-foreground";
-      default:
-        return "bg-secondary text-secondary-foreground";
-    }
+  const canDeleteSale = (sale: Sale) => {
+    // Only allow deletion of completed sales
+    if (sale.status !== "completed") return false;
+
+    // Admin and manager can delete any sale
+    if (userRole === "admin" || userRole === "manager") return true;
+
+    // Shop manager can only delete sales from their own shop
+    if (userRole === "shop_manager" && userShopId === sale.shop_id) return true;
+
+    return false;
+  };
+
+  const handleDeleteSale = (sale: Sale) => {
+    setDeletingSale(sale);
+    setDeleteDialogOpen(true);
   };
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">Sales</h1>
-          <p className="text-muted-foreground">View and manage sales transactions</p>
-        </div>
-        {userRole === "agent" && (
-          <Button onClick={() => navigate("/sales/new")}>
-            <Plus className="mr-2 h-4 w-4" />
-            New Sale
-          </Button>
-        )}
-      </div>
+      <SalesFilters userRole={userRole} onNewSale={() => navigate("/sales/new")} />
 
       <Card>
         <CardHeader>
@@ -137,41 +132,22 @@ const Sales = () => {
               )}
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Agent</TableHead>
-                    <TableHead>Amount</TableHead>
-                    <TableHead>Payment</TableHead>
-                    <TableHead>Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {sales.map((sale) => (
-                    <TableRow key={sale.id}>
-                      <TableCell>
-                        {new Date(sale.created_at).toLocaleDateString()}
-                      </TableCell>
-                      <TableCell>{sale.agent_profile?.full_name || "Unknown"}</TableCell>
-                      <TableCell className="font-medium">
-                        {formatCurrency(Number(sale.total_amount), currencyCode)}
-                      </TableCell>
-                      <TableCell className="capitalize">{sale.payment_method}</TableCell>
-                      <TableCell>
-                        <Badge className={getStatusColor(sale.status)}>
-                          {sale.status}
-                        </Badge>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+            <SalesTable
+              sales={sales}
+              currencyCode={currencyCode}
+              canDeleteSale={canDeleteSale}
+              onDeleteSale={handleDeleteSale}
+            />
           )}
         </CardContent>
       </Card>
+
+      <DeleteSaleDialog
+        sale={deletingSale}
+        open={deleteDialogOpen}
+        onOpenChange={setDeleteDialogOpen}
+        onSuccess={fetchSales}
+      />
     </div>
   );
 };
