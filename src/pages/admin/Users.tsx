@@ -389,10 +389,12 @@ const Users = () => {
         </div>
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>
-            <Button className="gap-2">
-              <Plus className="h-4 w-4" />
-              Add User
-            </Button>
+            {activeTab === "users" && (
+              <Button className="gap-2">
+                <Plus className="h-4 w-4" />
+                Add User
+              </Button>
+            )}
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
@@ -794,7 +796,7 @@ const Users = () => {
       <CreateAllocationDialog
         open={createAllocationOpen}
         onOpenChange={setCreateAllocationOpen}
-        shopId={userShopId || ""}
+        shopId={userRole === "shop_manager" ? userShopId || undefined : undefined}
         onSuccess={fetchAllocations}
       />
       

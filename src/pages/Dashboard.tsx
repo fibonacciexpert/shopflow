@@ -82,13 +82,12 @@ const Dashboard = () => {
   const handleModeToggle = async (newMode: 'shop' | 'field') => {
     if (!user) return;
     
+    // Show info toast if switching to field mode with no allocations
     if (newMode === 'field' && allocations.length === 0) {
       toast({
         title: "No allocations",
-        description: "You don't have any active allocations. Contact your manager.",
-        variant: "destructive",
+        description: "You don't have any items allocated. Contact your manager to get stock.",
       });
-      return;
     }
     
     if (newMode === 'shop' && activeAllocationsCount >= 3) {

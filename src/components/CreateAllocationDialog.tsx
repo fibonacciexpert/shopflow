@@ -1,16 +1,16 @@
 import { useState, useEffect } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Checkbox } from "@/components/ui/checkbox";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
-import { Loader2, Search } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
+import { Loader2 } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
+import { ShopSelector } from "./allocations/ShopSelector";
+import { AgentSelector } from "./allocations/AgentSelector";
+import { SimCardSelector } from "./allocations/SimCardSelector";
+import { AirtimeSelector } from "./allocations/AirtimeSelector";
+import { AllocationSummary } from "./allocations/AllocationSummary";
 
 interface Agent {
   id: string;
@@ -33,10 +33,15 @@ interface AirtimeInventory {
   unit_price: number;
 }
 
+interface Shop {
+  id: string;
+  name: string;
+}
+
 interface CreateAllocationDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  shopId: string;
+  shopId?: string; // Optional for admin/manager
   onSuccess: () => void;
 }
 
@@ -46,7 +51,14 @@ export const CreateAllocationDialog = ({
   shopId,
   onSuccess,
 }: CreateAllocationDialogProps) => {
+  const { userRole, userShopId } = useAuth();
   const [loading, setLoading] = useState(false);
+  
+  // Shop selection for admin/manager
+  const [shops, setShops] = useState<Shop[]>([]);
+  const [selectedShop, setSelectedShop] = useState("");
+  
+  // Agent and items
   const [agents, setAgents] = useState<Agent[]>([]);
   const [selectedAgent, setSelectedAgent] = useState("");
   const [simCards, setSimCards] = useState<SimCard[]>([]);
@@ -54,43 +66,67 @@ export const CreateAllocationDialog = ({
   const [selectedSims, setSelectedSims] = useState<Set<string>>(new Set());
   const [airtimeQuantities, setAirtimeQuantities] = useState<Record<string, number>>({});
   const [notes, setNotes] = useState("");
-  const [simSearch, setSimSearch] = useState("");
+
+  const needsShopSelection = !shopId && (userRole === "admin" || userRole === "manager");
+  const effectiveShopId = shopId || selectedShop;
 
   useEffect(() => {
     if (open) {
-      fetchAgents();
-      fetchSimCards();
-      fetchAirtimeInventory();
+      if (needsShopSelection) {
+        fetchShops();
+      } else {
+        // For shop managers, use their shop directly
+        if (shopId) {
+          setSelectedShop(shopId);
+          fetchAgents(shopId);
+          fetchSimCards(shopId);
+          fetchAirtimeInventory(shopId);
+        }
+      }
     }
-  }, [open, shopId]);
+  }, [open, shopId, needsShopSelection]);
 
-  const fetchAgents = async () => {
+  useEffect(() => {
+    // When shop is selected, fetch related data
+    if (selectedShop && needsShopSelection) {
+      fetchAgents(selectedShop);
+      fetchSimCards(selectedShop);
+      fetchAirtimeInventory(selectedShop);
+    }
+  }, [selectedShop]);
+
+  const fetchShops = async () => {
+    const { data } = await supabase.from("shops").select("id, name").eq("status", "active");
+    if (data) setShops(data);
+  };
+
+  const fetchAgents = async (targetShopId: string) => {
     const { data } = await supabase
       .from("profiles")
       .select("id, full_name, phone")
-      .eq("shop_id", shopId)
+      .eq("shop_id", targetShopId)
       .eq("agent_mode", "field")
       .eq("status", "active");
 
     if (data) setAgents(data);
   };
 
-  const fetchSimCards = async () => {
+  const fetchSimCards = async (targetShopId: string) => {
     const { data } = await supabase
       .from("sim_cards")
       .select("id, barcode, iccid, item_name, status")
-      .eq("shop_id", shopId)
+      .eq("shop_id", targetShopId)
       .eq("status", "in_stock")
       .is("allocated_to_agent", null);
 
     if (data) setSimCards(data);
   };
 
-  const fetchAirtimeInventory = async () => {
+  const fetchAirtimeInventory = async (targetShopId: string) => {
     const { data } = await supabase
       .from("inventory")
       .select("id, item_name, stock_quantity, unit_price")
-      .eq("shop_id", shopId)
+      .eq("shop_id", targetShopId)
       .eq("product_type", "airtime")
       .gt("stock_quantity", 0);
 
@@ -118,6 +154,11 @@ export const CreateAllocationDialog = ({
   };
 
   const handleCreateAllocation = async () => {
+    if (needsShopSelection && !selectedShop) {
+      toast({ title: "Please select a shop", variant: "destructive" });
+      return;
+    }
+
     if (!selectedAgent) {
       toast({ title: "Please select an agent", variant: "destructive" });
       return;
@@ -156,7 +197,7 @@ export const CreateAllocationDialog = ({
         .from("agent_allocations")
         .insert({
           agent_id: selectedAgent,
-          shop_id: shopId,
+          shop_id: effectiveShopId,
           allocated_by: userId,
           allocation_number: allocationNumber,
           status: "active",
@@ -176,7 +217,7 @@ export const CreateAllocationDialog = ({
             sim_card_id: simId,
             product_type: "sim_card",
             item_name: sim?.item_name || "SIM Card",
-            unit_price: 0, // Promotional SIMs are free
+            unit_price: 0,
           };
         });
 
@@ -258,22 +299,16 @@ export const CreateAllocationDialog = ({
   };
 
   const resetForm = () => {
+    setSelectedShop("");
     setSelectedAgent("");
     setSelectedSims(new Set());
     setAirtimeQuantities({});
     setNotes("");
-    setSimSearch("");
   };
-
-  const filteredSims = simCards.filter(
-    (sim) =>
-      sim.barcode.toLowerCase().includes(simSearch.toLowerCase()) ||
-      sim.iccid?.toLowerCase().includes(simSearch.toLowerCase()) ||
-      sim.item_name?.toLowerCase().includes(simSearch.toLowerCase())
-  );
 
   const totalSims = selectedSims.size;
   const totalAirtime = Object.keys(airtimeQuantities).length;
+  const totalAirtimeUnits = Object.values(airtimeQuantities).reduce((a, b) => a + b, 0);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -283,153 +318,56 @@ export const CreateAllocationDialog = ({
         </DialogHeader>
 
         <div className="space-y-4">
-          <div className="space-y-2">
-            <Label>Field Agent *</Label>
-            <Select value={selectedAgent} onValueChange={setSelectedAgent}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select agent" />
-              </SelectTrigger>
-              <SelectContent>
-                {agents.length === 0 ? (
-                  <div className="p-2 text-sm text-muted-foreground text-center">
-                    No field agents available
-                  </div>
-                ) : (
-                  agents.map((agent) => (
-                    <SelectItem key={agent.id} value={agent.id}>
-                      {agent.full_name} - {agent.phone}
-                    </SelectItem>
-                  ))
-                )}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <Tabs defaultValue="sims" className="w-full">
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="sims">
-                SIM Cards ({totalSims})
-              </TabsTrigger>
-              <TabsTrigger value="airtime">
-                Airtime ({totalAirtime})
-              </TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="sims" className="space-y-4">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  placeholder="Search by barcode, ICCID..."
-                  value={simSearch}
-                  onChange={(e) => setSimSearch(e.target.value)}
-                  className="pl-10"
-                />
-              </div>
-
-              <div className="border rounded-md max-h-[300px] overflow-y-auto">
-                {filteredSims.length === 0 ? (
-                  <div className="p-8 text-center text-muted-foreground">
-                    No available SIM cards
-                  </div>
-                ) : (
-                  <div className="divide-y">
-                    {filteredSims.map((sim) => (
-                      <div
-                        key={sim.id}
-                        className="flex items-center gap-3 p-3 hover:bg-muted/50 cursor-pointer"
-                        onClick={() => toggleSim(sim.id)}
-                      >
-                        <Checkbox
-                          checked={selectedSims.has(sim.id)}
-                          onCheckedChange={() => toggleSim(sim.id)}
-                        />
-                        <div className="flex-1">
-                          <div className="font-medium">{sim.barcode}</div>
-                          {sim.iccid && (
-                            <div className="text-sm text-muted-foreground">
-                              ICCID: {sim.iccid}
-                            </div>
-                          )}
-                          {sim.item_name && (
-                            <div className="text-sm text-muted-foreground">
-                              {sim.item_name}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </TabsContent>
-
-            <TabsContent value="airtime" className="space-y-4">
-              <div className="border rounded-md max-h-[300px] overflow-y-auto">
-                {airtimeItems.length === 0 ? (
-                  <div className="p-8 text-center text-muted-foreground">
-                    No airtime inventory available
-                  </div>
-                ) : (
-                  <div className="divide-y">
-                    {airtimeItems.map((item) => (
-                      <Card key={item.id} className="border-0 shadow-none">
-                        <CardContent className="p-4">
-                          <div className="flex items-center justify-between gap-4">
-                            <div className="flex-1">
-                              <div className="font-medium">{item.item_name}</div>
-                              <div className="text-sm text-muted-foreground">
-                                Available: {item.stock_quantity} | Price: KES{" "}
-                                {item.unit_price}
-                              </div>
-                            </div>
-                            <div className="w-24">
-                              <Input
-                                type="number"
-                                min="0"
-                                max={item.stock_quantity}
-                                placeholder="Qty"
-                                value={airtimeQuantities[item.id] || ""}
-                                onChange={(e) =>
-                                  handleAirtimeQuantityChange(
-                                    item.id,
-                                    parseInt(e.target.value) || 0
-                                  )
-                                }
-                              />
-                            </div>
-                          </div>
-                        </CardContent>
-                      </Card>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </TabsContent>
-          </Tabs>
-
-          <div className="space-y-2">
-            <Label>Notes (Optional)</Label>
-            <Textarea
-              placeholder="Add any notes about this allocation..."
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              rows={3}
+          {/* Shop Selection - Only for Admin/Manager */}
+          {needsShopSelection && (
+            <ShopSelector
+              shops={shops}
+              selectedShop={selectedShop}
+              onShopChange={setSelectedShop}
             />
-          </div>
+          )}
 
-          <Card className="bg-muted/50">
-            <CardContent className="pt-4">
-              <div className="text-sm space-y-1">
-                <div className="font-semibold">Allocation Summary:</div>
-                <div>• {totalSims} SIM cards</div>
-                <div>
-                  • {totalAirtime} airtime items (
-                  {Object.values(airtimeQuantities).reduce((a, b) => a + b, 0)}{" "}
-                  total units)
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+          {/* Agent Selection - Only show after shop is selected (for admin/manager) */}
+          {(!needsShopSelection || selectedShop) && (
+            <>
+              <AgentSelector
+                agents={agents}
+                selectedAgent={selectedAgent}
+                onAgentChange={setSelectedAgent}
+              />
+
+              <Tabs defaultValue="sims" className="w-full">
+                <TabsList className="grid w-full grid-cols-2">
+                  <TabsTrigger value="sims">SIM Cards ({totalSims})</TabsTrigger>
+                  <TabsTrigger value="airtime">Airtime ({totalAirtime})</TabsTrigger>
+                </TabsList>
+
+                <TabsContent value="sims">
+                  <SimCardSelector
+                    simCards={simCards}
+                    selectedSims={selectedSims}
+                    onToggleSim={toggleSim}
+                  />
+                </TabsContent>
+
+                <TabsContent value="airtime">
+                  <AirtimeSelector
+                    airtimeItems={airtimeItems}
+                    airtimeQuantities={airtimeQuantities}
+                    onQuantityChange={handleAirtimeQuantityChange}
+                  />
+                </TabsContent>
+              </Tabs>
+
+              <AllocationSummary
+                totalSims={totalSims}
+                totalAirtime={totalAirtime}
+                totalAirtimeUnits={totalAirtimeUnits}
+                notes={notes}
+                onNotesChange={setNotes}
+              />
+            </>
+          )}
 
           <div className="flex gap-2">
             <Button
@@ -443,7 +381,7 @@ export const CreateAllocationDialog = ({
             <Button
               onClick={handleCreateAllocation}
               className="flex-1"
-              disabled={loading}
+              disabled={loading || (needsShopSelection && !selectedShop)}
             >
               {loading ? (
                 <>
