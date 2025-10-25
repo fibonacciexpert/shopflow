@@ -38,10 +38,12 @@ const Products = () => {
     name: "",
     description: "",
     category_id: "none",
-    product_type: "accessory" as "accessory" | "phone" | "sim_card",
+    product_type: "accessory" as "accessory" | "phone" | "sim_card" | "airtime",
     requires_barcode: true,
     requires_serial_tracking: false,
     suggested_price: "",
+    network_provider: "",
+    denomination: "",
   });
   const { toast } = useToast();
 
@@ -90,6 +92,8 @@ const Products = () => {
         requires_barcode: newProduct.requires_barcode,
         requires_serial_tracking: newProduct.requires_serial_tracking,
         suggested_price: newProduct.suggested_price ? parseFloat(newProduct.suggested_price) : null,
+        network_provider: newProduct.product_type === "airtime" && newProduct.network_provider ? newProduct.network_provider : null,
+        denomination: newProduct.product_type === "airtime" && newProduct.denomination ? parseFloat(newProduct.denomination) : null,
       },
     ]);
 
@@ -106,6 +110,8 @@ const Products = () => {
         requires_barcode: true,
         requires_serial_tracking: false,
         suggested_price: "",
+        network_provider: "",
+        denomination: "",
       });
       fetchProducts();
     }
@@ -238,9 +244,40 @@ const Products = () => {
                     <SelectItem value="accessory">Accessory</SelectItem>
                     <SelectItem value="phone">Phone</SelectItem>
                     <SelectItem value="sim_card">SIM Card</SelectItem>
+                    <SelectItem value="airtime">Airtime</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
+              {newProduct.product_type === "airtime" && (
+                <>
+                  <div>
+                    <Label>Network Provider</Label>
+                    <Select
+                      value={newProduct.network_provider}
+                      onValueChange={(v) => setNewProduct({ ...newProduct, network_provider: v })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select network" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Safaricom">Safaricom</SelectItem>
+                        <SelectItem value="Airtel">Airtel</SelectItem>
+                        <SelectItem value="Telkom">Telkom</SelectItem>
+                        <SelectItem value="Faiba">Faiba</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label>Denomination</Label>
+                    <Input
+                      type="number"
+                      value={newProduct.denomination}
+                      onChange={(e) => setNewProduct({ ...newProduct, denomination: e.target.value })}
+                      placeholder="e.g., 10, 20, 50, 100, 500"
+                    />
+                  </div>
+                </>
+              )}
               <div>
                 <Label>Suggested Price (Optional)</Label>
                 <Input

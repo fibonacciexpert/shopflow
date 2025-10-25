@@ -4,6 +4,7 @@ import { InventorySuggestions } from "@/components/InventorySuggestions";
 import PhoneInventoryContent from "./PhoneInventory";
 import SimInventoryContent from "./SimInventory";
 import AccessoryInventoryContent from "./AccessoryInventory";
+import AirtimeInventoryContent from "./AirtimeInventory";
 
 const Inventory = () => {
   const [loading] = useState(false);
@@ -27,6 +28,7 @@ const Inventory = () => {
             <TabsTrigger value="accessories">Accessories</TabsTrigger>
             <TabsTrigger value="phones">Phones</TabsTrigger>
             <TabsTrigger value="sim_cards">SIM Cards</TabsTrigger>
+            <TabsTrigger value="airtime">Airtime</TabsTrigger>
             <TabsTrigger value="suggestions">Suggestions</TabsTrigger>
           </TabsList>
 
@@ -40,6 +42,10 @@ const Inventory = () => {
 
           <TabsContent value="sim_cards" className="mt-4">
             <SimInventoryContent />
+          </TabsContent>
+
+          <TabsContent value="airtime" className="mt-4">
+            <AirtimeInventoryContent />
           </TabsContent>
 
           <TabsContent value="suggestions" className="mt-4">

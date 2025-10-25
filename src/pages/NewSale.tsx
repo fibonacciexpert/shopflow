@@ -66,7 +66,7 @@ const NewSale: React.FC = () => {
   const { toast } = useToast();
 
   // UI mode & selection
-  const [saleMode, setSaleMode] = useState<"accessory" | "sim" | "phone">("accessory");
+  const [saleMode, setSaleMode] = useState<"accessory" | "sim" | "phone" | "airtime">("accessory");
   const [shops, setShops] = useState<{ id: string; name: string }[]>([]);
   const [selectedShopId, setSelectedShopId] = useState<string>(userShopId || "");
   const [shopCurrency, setShopCurrency] = useState<string>("KES");
@@ -167,6 +167,13 @@ const NewSale: React.FC = () => {
     const q = searchQuery.trim().toLowerCase();
     let filtered = inventory.filter((item) => item.stock_quantity > 0);
 
+    // Filter by product type based on sale mode
+    if (saleMode === "accessory") {
+      filtered = filtered.filter(item => (item as any).product_type === "accessory");
+    } else if (saleMode === "airtime") {
+      filtered = filtered.filter(item => (item as any).product_type === "airtime");
+    }
+
     if (q) {
       filtered = filtered.filter(
         (item) => item.item_name.toLowerCase().includes(q) || (item.barcode && item.barcode.includes(q)),
@@ -178,7 +185,7 @@ const NewSale: React.FC = () => {
     }
 
     setFilteredInventory(filtered);
-  }, [searchQuery, inventory, categoryFilter]);
+  }, [searchQuery, inventory, categoryFilter, saleMode]);
 
   // ---------- Data fetching helpers ----------
   async function fetchShops() {
@@ -257,11 +264,11 @@ const NewSale: React.FC = () => {
     if (!shopId) shopId = selectedShopId;
     if (!shopId) return;
     try {
-      const { data, error } = await supabase
-        .from("inventory")
-        .select("id, item_name, unit_price, stock_quantity, barcode, category_id")
-        .eq("shop_id", shopId)
-        .gt("stock_quantity", 0);
+    const { data, error } = await supabase
+      .from("inventory")
+      .select("id, item_name, unit_price, stock_quantity, barcode, category_id, product_type")
+      .eq("shop_id", shopId)
+      .gt("stock_quantity", 0);
 
       if (error) throw error;
       setInventory(data || []);
@@ -743,7 +750,7 @@ const NewSale: React.FC = () => {
             <h1 className="text-xl font-bold">New Sale</h1>
           </div>
 
-          {(saleMode === "accessory" || saleMode === "phone") && (
+          {(saleMode === "accessory" || saleMode === "phone" || saleMode === "airtime") && (
             <Sheet open={cartOpen} onOpenChange={setCartOpen}>
               <SheetTrigger asChild>
                 <Button variant="secondary" size="sm" className="relative">
@@ -876,13 +883,20 @@ const NewSale: React.FC = () => {
           )}
 
           <Tabs value={saleMode} onValueChange={(v: any) => setSaleMode(v)} className="w-full">
-            <TabsList className="grid w-full grid-cols-3 bg-primary-foreground/10">
+            <TabsList className="grid w-full grid-cols-4 bg-primary-foreground/10">
               <TabsTrigger
                 value="accessory"
                 className="data-[state=active]:bg-primary-foreground data-[state=active]:text-primary"
               >
                 <Package className="h-4 w-4 mr-1" />
                 Items
+              </TabsTrigger>
+              <TabsTrigger
+                value="airtime"
+                className="data-[state=active]:bg-primary-foreground data-[state=active]:text-primary"
+              >
+                <Smartphone className="h-4 w-4 mr-1" />
+                Airtime
               </TabsTrigger>
               <TabsTrigger
                 value="phone"
@@ -901,7 +915,7 @@ const NewSale: React.FC = () => {
             </TabsList>
           </Tabs>
 
-          {saleMode === "accessory" && (
+          {(saleMode === "accessory" || saleMode === "airtime") && (
             <div className="space-y-2">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-primary-foreground/60" />
@@ -934,7 +948,7 @@ const NewSale: React.FC = () => {
       </div>
 
       <div className="p-4">
-        {saleMode === "accessory" ? (
+        {(saleMode === "accessory" || saleMode === "airtime") ? (
           <>
             {filteredInventory.length === 0 ? (
               <div className="text-center py-12">

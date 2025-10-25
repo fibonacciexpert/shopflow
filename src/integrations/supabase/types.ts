@@ -330,9 +330,11 @@ export type Database = {
           category_id: string | null
           created_at: string | null
           created_by: string | null
+          denomination: number | null
           description: string | null
           id: string
           name: string
+          network_provider: string | null
           product_type: Database["public"]["Enums"]["product_type"] | null
           requires_barcode: boolean | null
           requires_serial_tracking: boolean | null
@@ -344,9 +346,11 @@ export type Database = {
           category_id?: string | null
           created_at?: string | null
           created_by?: string | null
+          denomination?: number | null
           description?: string | null
           id?: string
           name: string
+          network_provider?: string | null
           product_type?: Database["public"]["Enums"]["product_type"] | null
           requires_barcode?: boolean | null
           requires_serial_tracking?: boolean | null
@@ -358,9 +362,11 @@ export type Database = {
           category_id?: string | null
           created_at?: string | null
           created_by?: string | null
+          denomination?: number | null
           description?: string | null
           id?: string
           name?: string
+          network_provider?: string | null
           product_type?: Database["public"]["Enums"]["product_type"] | null
           requires_barcode?: boolean | null
           requires_serial_tracking?: boolean | null
@@ -900,7 +906,7 @@ export type Database = {
     }
     Enums: {
       app_role: "admin" | "manager" | "shop_manager" | "agent"
-      product_type: "sim_card" | "accessory" | "phone"
+      product_type: "sim_card" | "accessory" | "phone" | "airtime"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -1029,7 +1035,7 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["admin", "manager", "shop_manager", "agent"],
-      product_type: ["sim_card", "accessory", "phone"],
+      product_type: ["sim_card", "accessory", "phone", "airtime"],
     },
   },
 } as const

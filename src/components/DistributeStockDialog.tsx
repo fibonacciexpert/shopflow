@@ -24,7 +24,7 @@ interface DistributeStockDialogProps {
   onOpenChange: (open: boolean) => void;
   shops: Shop[];
   masterProducts: MasterProduct[];
-  productType: "accessory" | "phone" | "sim_card";
+  productType: "accessory" | "phone" | "sim_card" | "airtime";
   userRole: string | null;
   userShopId: string | null;
   onSuccess: () => void;
@@ -81,7 +81,7 @@ export const DistributeStockDialog = ({
 
       if (distError) throw distError;
 
-      if (productType === "accessory") {
+      if (productType === "accessory" || productType === "airtime") {
         // Quantity-based distribution for accessories
         const { data: existing } = await supabase
           .from("inventory")
@@ -109,7 +109,7 @@ export const DistributeStockDialog = ({
             item_name: product?.name || "",
             stock_quantity: quantity,
             unit_price: unitPrice,
-            product_type: "accessory",
+            product_type: productType,
             distributed_by: userId,
             last_distribution_date: new Date().toISOString(),
           });
@@ -212,7 +212,12 @@ export const DistributeStockDialog = ({
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>
-            {userRole === "shop_manager" ? "Add Stock" : "Distribute Stock"} - {productType === "accessory" ? "Accessories" : productType === "phone" ? "Phones" : "SIM Cards"}
+            {userRole === "shop_manager" ? "Add Stock" : "Distribute Stock"} - {
+              productType === "accessory" ? "Accessories" : 
+              productType === "phone" ? "Phones" : 
+              productType === "sim_card" ? "SIM Cards" :
+              "Airtime"
+            }
           </DialogTitle>
         </DialogHeader>
 
@@ -276,7 +281,7 @@ export const DistributeStockDialog = ({
             </Select>
           </div>
 
-          {productType === "accessory" ? (
+          {(productType === "accessory" || productType === "airtime") ? (
             <>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
