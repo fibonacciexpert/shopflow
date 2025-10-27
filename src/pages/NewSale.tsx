@@ -638,114 +638,51 @@ const NewSale: React.FC = () => {
 
     setIsSubmitting(true);
     try {
-      const total = calculateTotal();
-      const { data: saleData, error: saleError } = await supabase
-        .from("sales")
-        .insert({
-          agent_id: user.id,
+      // Prepare items for edge function
+      const items = saleItems.map((item) => ({
+        item_type: item.itemType,
+        item_name: item.name,
+        quantity: item.quantity,
+        price: item.price,
+        inventory_id: item.inventoryId,
+        phone_id: item.phoneId,
+        sim_card_id: item.simCardId,
+        barcode: item.barcode,
+      }));
+
+      // Call secure edge function for server-side validation
+      const { data, error } = await supabase.functions.invoke('process-sale', {
+        body: {
           shop_id: selectedShopId,
-          total_amount: total,
+          items,
           payment_method: paymentMethod,
           notes: notes || null,
-          status: "completed",
-        })
-        .select()
-        .single();
+          agent_mode: agentMode,
+        },
+      });
 
-      if (saleError || !saleData) {
-        toast({ title: "Error", description: "Failed to create sale", variant: "destructive" });
+      if (error) {
+        toast({ 
+          title: "Error", 
+          description: error.message || "Failed to complete sale", 
+          variant: "destructive" 
+        });
         return;
       }
 
-      // Accessory items batch insert
-      const accessoryItems = saleItems.filter((i) => i.itemType === "accessory");
-      if (accessoryItems.length > 0) {
-        const salesItemsData = accessoryItems.map((item) => ({
-          sale_id: saleData.id,
-          inventory_id: item.inventoryId,
-          item_name: item.name,
-          quantity: item.quantity,
-          unit_price: item.price,
-          subtotal: item.subtotal,
-        }));
-        const { error: itemsError } = await supabase.from("sales_items").insert(salesItemsData);
-        if (itemsError) {
-          toast({ title: "Error", description: "Failed to add accessory items", variant: "destructive" });
-          return;
-        }
-
-        // Update allocation quantities for field agents selling airtime
-        if (agentMode === 'field') {
-          for (const item of accessoryItems) {
-            if (item.inventoryId) {
-              try {
-                await supabase.rpc('increment_allocation_sold', {
-                  p_inventory_id: item.inventoryId,
-                  p_agent_id: user.id,
-                  p_quantity: item.quantity
-                });
-              } catch (error) {
-                console.error('Failed to update allocation quantity:', error);
-              }
-            }
-          }
-        }
-      }
-
-      // Phone items: create entry and mark phone sold
-      const phoneItems = saleItems.filter((i) => i.itemType === "phone");
-      for (const phoneItem of phoneItems) {
-        const { error: itemError } = await supabase.from("sales_items").insert({
-          sale_id: saleData.id,
-          inventory_id: phoneItem.phoneId || null,
-          item_name: `${phoneItem.name}${phoneItem.imei ? ` - IMEI: ${phoneItem.imei}` : ""}`,
-          quantity: 1,
-          unit_price: phoneItem.price,
-          subtotal: phoneItem.subtotal,
+      if (!data.success) {
+        toast({ 
+          title: "Error", 
+          description: data.error || "Failed to complete sale", 
+          variant: "destructive" 
         });
-
-        if (itemError) {
-          toast({ title: "Error", description: "Failed to add phone item", variant: "destructive" });
-        } else {
-          const { error: updateError } = await supabase
-            .from("phones")
-            .update({ status: "sold", sold_in_sale_id: saleData.id })
-            .eq("id", phoneItem.phoneId);
-          if (updateError) console.error("Failed to update phone status:", updateError);
-        }
+        return;
       }
 
-      // SIM items: create entry and mark SIM sold
-      const simItems = saleItems.filter((i) => i.itemType === "sim");
-      for (const simItem of simItems) {
-        const { error: itemError } = await supabase.from("sales_items").insert({
-          sale_id: saleData.id,
-          sim_card_id: simItem.simCardId || null,
-          inventory_id: simItem.inventoryId || null,
-          item_name: simItem.name,
-          quantity: 1,
-          unit_price: simItem.price,
-          subtotal: simItem.subtotal,
-        });
-
-        if (itemError) {
-          toast({ title: "Error", description: "Failed to add SIM item", variant: "destructive" });
-        } else {
-          const { error: updateError } = await supabase
-            .from("sim_cards")
-            .update({
-              status: "sold",
-              sold_in_sale_id: saleData.id,
-              sold_by: user.id,
-              sold_at: new Date().toISOString(),
-            })
-            .eq("id", simItem.simCardId);
-          if (updateError) console.error("Failed to update SIM status:", updateError);
-        }
-      }
-
+      const total = data.sale.total_amount;
       toast({ title: "Success", description: `Sale completed: ${shopCurrency} ${total.toFixed(2)}` });
-      // reset cart & refresh data
+      
+      // Reset cart & refresh data
       setSaleItems([]);
       setNotes("");
       fetchInventory();
