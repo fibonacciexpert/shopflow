@@ -187,6 +187,7 @@ export type Database = {
           barcode: string | null
           category: string | null
           category_id: string | null
+          cost_price: number | null
           created_at: string | null
           distributed_by: string | null
           expiry_date: string | null
@@ -199,6 +200,7 @@ export type Database = {
           product_type: Database["public"]["Enums"]["product_type"] | null
           reorder_level: number | null
           requires_serial_tracking: boolean | null
+          selling_price: number | null
           shop_id: string
           stock_quantity: number
           unit: string | null
@@ -210,6 +212,7 @@ export type Database = {
           barcode?: string | null
           category?: string | null
           category_id?: string | null
+          cost_price?: number | null
           created_at?: string | null
           distributed_by?: string | null
           expiry_date?: string | null
@@ -222,6 +225,7 @@ export type Database = {
           product_type?: Database["public"]["Enums"]["product_type"] | null
           reorder_level?: number | null
           requires_serial_tracking?: boolean | null
+          selling_price?: number | null
           shop_id: string
           stock_quantity?: number
           unit?: string | null
@@ -233,6 +237,7 @@ export type Database = {
           barcode?: string | null
           category?: string | null
           category_id?: string | null
+          cost_price?: number | null
           created_at?: string | null
           distributed_by?: string | null
           expiry_date?: string | null
@@ -245,6 +250,7 @@ export type Database = {
           product_type?: Database["public"]["Enums"]["product_type"] | null
           reorder_level?: number | null
           requires_serial_tracking?: boolean | null
+          selling_price?: number | null
           shop_id?: string
           stock_quantity?: number
           unit?: string | null
@@ -340,6 +346,7 @@ export type Database = {
           activation_date: string | null
           barcode: string | null
           batch_number: string | null
+          cost_price: number | null
           created_at: string | null
           distributed_by: string | null
           distribution_date: string | null
@@ -349,6 +356,7 @@ export type Database = {
           master_product_id: string | null
           model: string | null
           purchase_date: string | null
+          selling_price: number | null
           serial_number: string | null
           shop_id: string
           sold_in_sale_id: string | null
@@ -360,6 +368,7 @@ export type Database = {
           activation_date?: string | null
           barcode?: string | null
           batch_number?: string | null
+          cost_price?: number | null
           created_at?: string | null
           distributed_by?: string | null
           distribution_date?: string | null
@@ -369,6 +378,7 @@ export type Database = {
           master_product_id?: string | null
           model?: string | null
           purchase_date?: string | null
+          selling_price?: number | null
           serial_number?: string | null
           shop_id: string
           sold_in_sale_id?: string | null
@@ -380,6 +390,7 @@ export type Database = {
           activation_date?: string | null
           barcode?: string | null
           batch_number?: string | null
+          cost_price?: number | null
           created_at?: string | null
           distributed_by?: string | null
           distribution_date?: string | null
@@ -389,6 +400,7 @@ export type Database = {
           master_product_id?: string | null
           model?: string | null
           purchase_date?: string | null
+          selling_price?: number | null
           serial_number?: string | null
           shop_id?: string
           sold_in_sale_id?: string | null
@@ -463,6 +475,7 @@ export type Database = {
       product_master_catalog: {
         Row: {
           category_id: string | null
+          cost_price: number | null
           created_at: string | null
           created_by: string | null
           denomination: number | null
@@ -473,12 +486,14 @@ export type Database = {
           product_type: Database["public"]["Enums"]["product_type"] | null
           requires_barcode: boolean | null
           requires_serial_tracking: boolean | null
+          selling_price: number | null
           status: string | null
           suggested_price: number | null
           updated_at: string | null
         }
         Insert: {
           category_id?: string | null
+          cost_price?: number | null
           created_at?: string | null
           created_by?: string | null
           denomination?: number | null
@@ -489,12 +504,14 @@ export type Database = {
           product_type?: Database["public"]["Enums"]["product_type"] | null
           requires_barcode?: boolean | null
           requires_serial_tracking?: boolean | null
+          selling_price?: number | null
           status?: string | null
           suggested_price?: number | null
           updated_at?: string | null
         }
         Update: {
           category_id?: string | null
+          cost_price?: number | null
           created_at?: string | null
           created_by?: string | null
           denomination?: number | null
@@ -505,6 +522,7 @@ export type Database = {
           product_type?: Database["public"]["Enums"]["product_type"] | null
           requires_barcode?: boolean | null
           requires_serial_tracking?: boolean | null
+          selling_price?: number | null
           status?: string | null
           suggested_price?: number | null
           updated_at?: string | null
@@ -607,6 +625,7 @@ export type Database = {
       sales_items: {
         Row: {
           barcode_scanned: string | null
+          cost_price: number | null
           id: string
           inventory_id: string | null
           item_name: string
@@ -618,6 +637,7 @@ export type Database = {
         }
         Insert: {
           barcode_scanned?: string | null
+          cost_price?: number | null
           id?: string
           inventory_id?: string | null
           item_name: string
@@ -629,6 +649,7 @@ export type Database = {
         }
         Update: {
           barcode_scanned?: string | null
+          cost_price?: number | null
           id?: string
           inventory_id?: string | null
           item_name?: string
@@ -741,6 +762,7 @@ export type Database = {
           allocation_id: string | null
           barcode: string
           batch_number: string | null
+          cost_price: number | null
           created_at: string | null
           distributed_by: string | null
           distribution_date: string | null
@@ -752,6 +774,7 @@ export type Database = {
           master_product_id: string | null
           registered_at: string | null
           registered_by: string | null
+          selling_price: number | null
           shop_id: string
           sold_at: string | null
           sold_by: string | null
@@ -766,6 +789,7 @@ export type Database = {
           allocation_id?: string | null
           barcode: string
           batch_number?: string | null
+          cost_price?: number | null
           created_at?: string | null
           distributed_by?: string | null
           distribution_date?: string | null
@@ -777,6 +801,7 @@ export type Database = {
           master_product_id?: string | null
           registered_at?: string | null
           registered_by?: string | null
+          selling_price?: number | null
           shop_id: string
           sold_at?: string | null
           sold_by?: string | null
@@ -791,6 +816,7 @@ export type Database = {
           allocation_id?: string | null
           barcode?: string
           batch_number?: string | null
+          cost_price?: number | null
           created_at?: string | null
           distributed_by?: string | null
           distribution_date?: string | null
@@ -802,6 +828,7 @@ export type Database = {
           master_product_id?: string | null
           registered_at?: string | null
           registered_by?: string | null
+          selling_price?: number | null
           shop_id?: string
           sold_at?: string | null
           sold_by?: string | null
@@ -1036,7 +1063,38 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      sales_profit_view: {
+        Row: {
+          agent_id: string | null
+          cost_price: number | null
+          created_at: string | null
+          id: string | null
+          item_name: string | null
+          profit_per_unit: number | null
+          quantity: number | null
+          sale_id: string | null
+          selling_price: number | null
+          shop_id: string | null
+          status: string | null
+          total_profit: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sales_items_sale_id_fkey"
+            columns: ["sale_id"]
+            isOneToOne: false
+            referencedRelation: "sales"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_shop_id_fkey"
+            columns: ["shop_id"]
+            isOneToOne: false
+            referencedRelation: "shops"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
       get_active_allocations_count: {
