@@ -6,11 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Upload, Smartphone, CheckCircle, XCircle, AlertTriangle, Package, TruckIcon } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Smartphone, CheckCircle, XCircle, AlertTriangle, TruckIcon } from "lucide-react";
 import { toast } from "sonner";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { DistributeStockDialog } from "@/components/DistributeStockDialog";
 import { PriceDisplay } from "@/components/inventory/PriceDisplay";
@@ -31,7 +29,7 @@ interface Phone {
   purchase_date: string | null;
   shop_id: string;
   master_product_id?: string | null;
-  created_at: string;
+  sold_in_sale_id?: string | null;
   shops: { name: string; currency_code: string };
   product_master_catalog?: { 
     name: string;
@@ -50,80 +48,43 @@ interface Shop {
   name: string;
 }
 
-interface MasterProduct {
-  id: string;
-  name: string;
-  description: string | null;
-  suggested_price: number | null;
-}
-
 const PhoneInventoryContent = () => {
   const { userRole, userShopId } = useAuth();
   const [phones, setPhones] = useState<Phone[]>([]);
   const [shops, setShops] = useState<Shop[]>([]);
-  const [masterProducts, setMasterProducts] = useState<MasterProduct[]>([]);
   const [selectedShop, setSelectedShop] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
-  const [categoryFilter, setCategoryFilter] = useState<string>("all");
-  const [categories, setCategories] = useState<any[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(true);
-  const [showBulkImport, setShowBulkImport] = useState(false);
   const [showDistributeDialog, setShowDistributeDialog] = useState(false);
   const [showEditDialog, setShowEditDialog] = useState(false);
   const [editingPhone, setEditingPhone] = useState<Phone | null>(null);
-  const [formData, setFormData] = useState({ 
-    serialNumber: "", 
-    model: "", 
-    barcode: "", 
-    batchNumber: "", 
-    warrantyExpiresAt: "", 
-    purchaseDate: "" 
+  const [formData, setFormData] = useState({
+    productName: "",
+    imei: "",
+    model: "",
+    serialNumber: "",
+    barcode: "",
+    batchNumber: "",
+    costPrice: 0,
+    sellingPrice: 0,
+    warrantyExpiresAt: "",
+    purchaseDate: "",
   });
-  const [csvFile, setCsvFile] = useState<File | null>(null);
 
   useEffect(() => {
     fetchData();
-    fetchMasterProducts();
-    fetchCategories();
   }, [userShopId, userRole]);
-
-  const fetchMasterProducts = async () => {
-    const { data } = await supabase
-      .from("product_master_catalog")
-      .select("*")
-      .eq("status", "active")
-      .eq("product_type", "phone");
-    setMasterProducts(data || []);
-  };
-
-  const fetchCategories = async () => {
-    const { data } = await supabase
-      .from("product_categories")
-      .select("*")
-      .eq("status", "active")
-      .order("sort_order");
-    
-    if (data) {
-      setCategories(data);
-    }
-  };
 
   const fetchData = async () => {
     setLoading(true);
     
-    // Fetch shops
     if (userRole === "admin" || userRole === "manager") {
       const { data: shopsData } = await supabase.from("shops").select("id, name").eq("status", "active");
       if (shopsData) setShops(shopsData);
     }
 
-    // Fetch phones with master product info
-    let query = supabase.from("phones").select(`
-      *, 
-      shops(name, currency_code), 
-      product_master_catalog(name, cost_price, selling_price, category_id)
-    `);
+    let query = supabase.from("phones").select(`*, shops(name, currency_code), product_master_catalog(name, cost_price, selling_price, category_id)`);
     
     if (userShopId && (userRole === "shop_manager" || userRole === "agent")) {
       query = query.eq("shop_id", userShopId);
@@ -133,40 +94,37 @@ const PhoneInventoryContent = () => {
     
     if (error) {
       toast.error("Failed to load phones");
-    } else {
-      // Check for promotions
-      if (data) {
-        const phonesWithPromo = await Promise.all(
-          data.map(async (phone) => {
-            const { data: hasPromo } = await supabase.rpc('has_active_promotion', {
+    } else if (data) {
+      const phonesWithPromo = await Promise.all(
+        data.map(async (phone) => {
+          const { data: hasPromo } = await supabase.rpc('has_active_promotion', {
+            p_product_id: phone.master_product_id,
+            p_shop_id: phone.shop_id,
+            p_product_type: 'phone',
+            p_category_id: phone.product_master_catalog?.category_id
+          });
+          
+          let effectivePrice = phone.product_master_catalog?.selling_price || 0;
+          if (hasPromo) {
+            const { data: price } = await supabase.rpc('get_effective_price', {
               p_product_id: phone.master_product_id,
               p_shop_id: phone.shop_id,
               p_product_type: 'phone',
               p_category_id: phone.product_master_catalog?.category_id
             });
-            
-            let effectivePrice = phone.product_master_catalog?.selling_price || 0;
-            if (hasPromo) {
-              const { data: price } = await supabase.rpc('get_effective_price', {
-                p_product_id: phone.master_product_id,
-                p_shop_id: phone.shop_id,
-                p_product_type: 'phone',
-                p_category_id: phone.product_master_catalog?.category_id
-              });
-              effectivePrice = price || effectivePrice;
-            }
-            
-            return { 
-              ...phone, 
-              has_promotion: hasPromo, 
-              effective_price: effectivePrice,
-              selling_price: phone.product_master_catalog?.selling_price || 0,
-              cost_price: phone.product_master_catalog?.cost_price || 0
-            };
-          })
-        );
-        setPhones(phonesWithPromo);
-      }
+            effectivePrice = price || effectivePrice;
+          }
+          
+          return { 
+            ...phone, 
+            has_promotion: hasPromo, 
+            effective_price: effectivePrice,
+            selling_price: phone.product_master_catalog?.selling_price || 0,
+            cost_price: phone.product_master_catalog?.cost_price || 0
+          };
+        })
+      );
+      setPhones(phonesWithPromo);
     }
     
     setLoading(false);
@@ -175,41 +133,74 @@ const PhoneInventoryContent = () => {
   const openEditDialog = (phone: Phone) => {
     setEditingPhone(phone);
     setFormData({
-      serialNumber: phone.serial_number || "",
+      productName: phone.product_master_catalog?.name || phone.model || "",
+      imei: phone.imei,
       model: phone.model || "",
+      serialNumber: phone.serial_number || "",
       barcode: phone.barcode || "",
       batchNumber: phone.batch_number || "",
+      costPrice: phone.cost_price || phone.product_master_catalog?.cost_price || 0,
+      sellingPrice: phone.selling_price || phone.product_master_catalog?.selling_price || 0,
       warrantyExpiresAt: phone.warranty_expires_at || "",
       purchaseDate: phone.purchase_date || "",
     });
     setShowEditDialog(true);
   };
 
+  const handleDelete = async (phone: Phone) => {
+    if (!["admin", "manager"].includes(userRole || "")) {
+      toast.error("Access denied");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Are you sure you want to permanently delete phone "${phone.product_master_catalog?.name || phone.model}" (IMEI: ${phone.imei})? This action cannot be undone.`
+    );
+
+    if (!confirmed) return;
+
+    if (phone.sold_in_sale_id) {
+      toast.error("Cannot delete - this phone has been sold");
+      return;
+    }
+
+    const { error } = await supabase.from("phones").delete().eq("id", phone.id);
+
+    if (error) {
+      toast.error("Error deleting phone: " + error.message);
+    } else {
+      toast.success("Phone deleted successfully");
+      fetchData();
+    }
+  };
+
   const handleUpdatePhone = async () => {
     if (!editingPhone) return;
 
-    const { error } = await supabase
-      .from("phones")
-      .update({
-        serial_number: formData.serialNumber || null,
-        model: formData.model || null,
-        barcode: formData.barcode || null,
-        batch_number: formData.batchNumber || null,
-        warranty_expires_at: formData.warrantyExpiresAt || null,
-        purchase_date: formData.purchaseDate || null,
-      })
-      .eq("id", editingPhone.id);
+    const updates: any = {
+      model: formData.model,
+      serial_number: formData.serialNumber,
+      barcode: formData.barcode,
+      batch_number: formData.batchNumber,
+      selling_price: formData.sellingPrice,
+      warranty_expires_at: formData.warrantyExpiresAt || null,
+      purchase_date: formData.purchaseDate || null,
+    };
+
+    if (["admin", "manager"].includes(userRole || "")) {
+      updates.cost_price = formData.costPrice;
+    }
+
+    const { error } = await supabase.from("phones").update(updates).eq("id", editingPhone.id);
 
     if (error) {
       toast.error("Failed to update phone");
     } else {
       toast.success("Phone updated successfully");
       setShowEditDialog(false);
-      setEditingPhone(null);
       fetchData();
     }
   };
-
 
   const filteredPhones = phones.filter((phone) => {
     const matchesShop = selectedShop === "all" || phone.shop_id === selectedShop;
@@ -219,8 +210,7 @@ const PhoneInventoryContent = () => {
       phone.model?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       phone.serial_number?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       phone.product_master_catalog?.name?.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesCategory = categoryFilter === "all" || (phone as any).master_product_id === categoryFilter;
-    return matchesShop && matchesStatus && matchesSearch && matchesCategory;
+    return matchesShop && matchesStatus && matchesSearch;
   });
 
   const stats = {
@@ -233,60 +223,6 @@ const PhoneInventoryContent = () => {
       const daysUntilExpiry = Math.ceil((new Date(p.warranty_expires_at).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
       return daysUntilExpiry > 0 && daysUntilExpiry <= 30;
     }).length,
-  };
-
-  const handleBulkImport = async () => {
-    if (!["admin", "manager", "shop_manager"].includes(userRole || "")) {
-      toast.error("Access denied: You don't have permission to import phones");
-      return;
-    }
-
-    if (!csvFile) {
-      toast.error("Please select a CSV file");
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = async (e) => {
-      const text = e.target?.result as string;
-      const rows = text.split("\n").slice(1);
-      
-      const phoneData = rows
-        .filter((row) => row.trim())
-        .map((row) => {
-          const [imei, serial_number, model, barcode, batch_number, warranty_expires_at, shop_id] = row.split(",").map((s) => s.trim());
-          return {
-            imei,
-            serial_number: serial_number || null,
-            model: model || null,
-            barcode: barcode || null,
-            batch_number: batch_number || null,
-            warranty_expires_at: warranty_expires_at || null,
-            shop_id,
-            status: "in_stock",
-          };
-        });
-
-      if (userRole === "shop_manager") {
-        const invalidShops = phoneData.filter(p => p.shop_id !== userShopId);
-        if (invalidShops.length > 0) {
-          toast.error("Access denied: You can only import phones to your own shop");
-          return;
-        }
-      }
-
-      const { error } = await supabase.from("phones").insert(phoneData);
-      
-      if (error) {
-        toast.error("Failed to import phones: " + error.message);
-      } else {
-        toast.success(`Successfully imported ${phoneData.length} phones`);
-        setShowBulkImport(false);
-        setCsvFile(null);
-        fetchData();
-      }
-    };
-    reader.readAsText(csvFile);
   };
 
   const getStatusBadge = (status: string) => {
@@ -305,48 +241,24 @@ const PhoneInventoryContent = () => {
     <div className="space-y-6">
       <div className="flex gap-2 justify-end">
         {["admin", "manager", "shop_manager"].includes(userRole || "") && (
-          <>
-            <Button onClick={() => setShowDistributeDialog(true)}>
-              <TruckIcon className="h-4 w-4 mr-2" />
-              {userRole === "shop_manager" ? "Add Stock" : "Distribute Stock"}
-            </Button>
-            <Dialog open={showBulkImport} onOpenChange={setShowBulkImport}>
-              <DialogTrigger asChild>
-                <Button variant="outline">
-                  <Upload className="h-4 w-4 mr-2" />
-                  Bulk Import
-                </Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>Bulk Import Phones</DialogTitle>
-                </DialogHeader>
-                <div className="space-y-4">
-                  <p className="text-sm text-muted-foreground">
-                    Upload a CSV file with columns: imei, serial_number, model, barcode, batch_number, warranty_expires_at, shop_id, master_product_id
-                  </p>
-                  <Input type="file" accept=".csv" onChange={(e) => setCsvFile(e.target.files?.[0] || null)} />
-                  <Button onClick={handleBulkImport} className="w-full">Import Phones</Button>
-                </div>
-              </DialogContent>
-            </Dialog>
-          </>
+          <Button onClick={() => setShowDistributeDialog(true)}>
+            <TruckIcon className="h-4 w-4 mr-2" />
+            {userRole === "shop_manager" ? "Add Stock" : "Distribute Stock"}
+          </Button>
         )}
       </div>
 
-      {/* Distribute Stock Dialog */}
       <DistributeStockDialog
         open={showDistributeDialog}
         onOpenChange={setShowDistributeDialog}
         shops={shops}
-        masterProducts={masterProducts}
+        masterProducts={[]}
         productType="phone"
         userRole={userRole}
         userShopId={userShopId}
         onSuccess={fetchData}
       />
 
-      {/* Stats Dashboard */}
       <div className="grid gap-4 md:grid-cols-5">
         <StatCard title="Total Phones" value={stats.total} icon={Smartphone} />
         <StatCard title="In Stock" value={stats.in_stock} icon={CheckCircle} variant="success" />
@@ -355,7 +267,6 @@ const PhoneInventoryContent = () => {
         <StatCard title="Warranty Expiring" value={stats.warranty_expiring} icon={AlertTriangle} variant="warning" />
       </div>
 
-      {/* Filters */}
       <InventoryFilters
         searchTerm={searchTerm}
         onSearchChange={setSearchTerm}
@@ -368,7 +279,6 @@ const PhoneInventoryContent = () => {
         showShopFilter={userRole === "admin" || userRole === "manager"}
       />
 
-      {/* Phones Table */}
       <Card>
         <CardHeader>
           <CardTitle>Phones ({filteredPhones.length})</CardTitle>
@@ -425,6 +335,7 @@ const PhoneInventoryContent = () => {
                   <TableCell>
                     <ActionsMenu
                       onEdit={() => openEditDialog(phone)}
+                      onDelete={() => handleDelete(phone)}
                       permissions={{
                         canEdit: ['admin', 'manager', 'shop_manager'].includes(userRole || ''),
                         canDelete: ['admin', 'manager'].includes(userRole || ''),
@@ -439,62 +350,97 @@ const PhoneInventoryContent = () => {
         </CardContent>
       </Card>
 
-      {/* Edit Dialog */}
       <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Edit Phone - IMEI: {editingPhone?.imei}</DialogTitle>
+            <DialogTitle>Edit Phone Details</DialogTitle>
           </DialogHeader>
-          <div className="space-y-4">
-            <div>
-              <Label>Serial Number</Label>
-              <Input 
-                value={formData.serialNumber} 
-                onChange={(e) => setFormData({ ...formData, serialNumber: e.target.value })} 
-              />
+          {editingPhone && (
+            <div className="space-y-4">
+              <div>
+                <Label>Product Name</Label>
+                <Input value={formData.productName} disabled className="bg-muted" />
+              </div>
+              <div>
+                <Label>IMEI (Read-only)</Label>
+                <Input value={formData.imei} disabled className="bg-muted font-mono" />
+              </div>
+              <div>
+                <Label>Model</Label>
+                <Input
+                  value={formData.model}
+                  onChange={(e) => setFormData({ ...formData, model: e.target.value })}
+                />
+              </div>
+              <div>
+                <Label>Serial Number</Label>
+                <Input
+                  value={formData.serialNumber}
+                  onChange={(e) => setFormData({ ...formData, serialNumber: e.target.value })}
+                />
+              </div>
+              <div>
+                <Label>Barcode</Label>
+                <Input
+                  value={formData.barcode}
+                  onChange={(e) => setFormData({ ...formData, barcode: e.target.value })}
+                />
+              </div>
+              <div>
+                <Label>Batch Number</Label>
+                <Input
+                  value={formData.batchNumber}
+                  onChange={(e) => setFormData({ ...formData, batchNumber: e.target.value })}
+                />
+              </div>
+              {["admin", "manager"].includes(userRole || "") && (
+                <div>
+                  <Label>Cost Price</Label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    value={formData.costPrice}
+                    onChange={(e) =>
+                      setFormData({ ...formData, costPrice: parseFloat(e.target.value) || 0 })
+                    }
+                  />
+                </div>
+              )}
+              <div>
+                <Label>Selling Price</Label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  value={formData.sellingPrice}
+                  onChange={(e) =>
+                    setFormData({ ...formData, sellingPrice: parseFloat(e.target.value) || 0 })
+                  }
+                />
+              </div>
+              <div>
+                <Label>Warranty Expires At</Label>
+                <Input
+                  type="date"
+                  value={formData.warrantyExpiresAt}
+                  onChange={(e) => setFormData({ ...formData, warrantyExpiresAt: e.target.value })}
+                />
+              </div>
+              <div>
+                <Label>Purchase Date</Label>
+                <Input
+                  type="date"
+                  value={formData.purchaseDate}
+                  onChange={(e) => setFormData({ ...formData, purchaseDate: e.target.value })}
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setShowEditDialog(false)}>
+                  Cancel
+                </Button>
+                <Button onClick={handleUpdatePhone}>Save Changes</Button>
+              </div>
             </div>
-            <div>
-              <Label>Model</Label>
-              <Input 
-                value={formData.model} 
-                onChange={(e) => setFormData({ ...formData, model: e.target.value })} 
-              />
-            </div>
-            <div>
-              <Label>Barcode</Label>
-              <Input 
-                value={formData.barcode} 
-                onChange={(e) => setFormData({ ...formData, barcode: e.target.value })} 
-              />
-            </div>
-            <div>
-              <Label>Batch Number</Label>
-              <Input 
-                value={formData.batchNumber} 
-                onChange={(e) => setFormData({ ...formData, batchNumber: e.target.value })} 
-              />
-            </div>
-            <div>
-              <Label>Warranty Expires At</Label>
-              <Input 
-                type="date"
-                value={formData.warrantyExpiresAt} 
-                onChange={(e) => setFormData({ ...formData, warrantyExpiresAt: e.target.value })} 
-              />
-            </div>
-            <div>
-              <Label>Purchase Date</Label>
-              <Input 
-                type="date"
-                value={formData.purchaseDate} 
-                onChange={(e) => setFormData({ ...formData, purchaseDate: e.target.value })} 
-              />
-            </div>
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setShowEditDialog(false)}>Cancel</Button>
-              <Button onClick={handleUpdatePhone}>Save Changes</Button>
-            </div>
-          </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>

@@ -6,11 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Upload, FileDown, AlertTriangle, Package, CheckCircle, XCircle, TruckIcon } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AlertTriangle, Package, CheckCircle, XCircle, TruckIcon } from "lucide-react";
 import { toast } from "sonner";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { DistributeStockDialog } from "@/components/DistributeStockDialog";
 import { PriceDisplay } from "@/components/inventory/PriceDisplay";
@@ -28,7 +26,8 @@ interface SimCard {
   expiry_date: string | null;
   shop_id: string;
   master_product_id?: string | null;
-  created_at: string;
+  sold_in_sale_id?: string | null;
+  item_name?: string;
   shops: { name: string; currency_code: string };
   product_master_catalog?: { 
     name: string;
@@ -47,62 +46,40 @@ interface Shop {
   name: string;
 }
 
-interface MasterProduct {
-  id: string;
-  name: string;
-  description: string | null;
-  suggested_price: number | null;
-}
-
 const SimInventoryContent = () => {
   const { userRole, userShopId } = useAuth();
   const [simCards, setSimCards] = useState<SimCard[]>([]);
   const [shops, setShops] = useState<Shop[]>([]);
-  const [masterProducts, setMasterProducts] = useState<MasterProduct[]>([]);
   const [selectedShop, setSelectedShop] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(true);
-  const [showBulkImport, setShowBulkImport] = useState(false);
   const [showDistributeDialog, setShowDistributeDialog] = useState(false);
   const [showEditDialog, setShowEditDialog] = useState(false);
   const [editingSimCard, setEditingSimCard] = useState<SimCard | null>(null);
-  const [formData, setFormData] = useState({ 
-    iccid: "", 
-    batchNumber: "", 
-    expiryDate: "" 
+  const [formData, setFormData] = useState({
+    productName: "",
+    barcode: "",
+    iccid: "",
+    batchNumber: "",
+    expiryDate: "",
+    costPrice: 0,
+    sellingPrice: 0,
   });
-  const [csvFile, setCsvFile] = useState<File | null>(null);
 
   useEffect(() => {
     fetchData();
-    fetchMasterProducts();
   }, [userShopId, userRole]);
-
-  const fetchMasterProducts = async () => {
-    const { data } = await supabase
-      .from("product_master_catalog")
-      .select("*")
-      .eq("status", "active")
-      .eq("product_type", "sim_card");
-    setMasterProducts(data || []);
-  };
 
   const fetchData = async () => {
     setLoading(true);
     
-    // Fetch shops
     if (userRole === "admin" || userRole === "manager") {
       const { data: shopsData } = await supabase.from("shops").select("id, name").eq("status", "active");
       if (shopsData) setShops(shopsData);
     }
 
-    // Fetch SIM cards with master product info
-    let query = supabase.from("sim_cards").select(`
-      *, 
-      shops(name, currency_code), 
-      product_master_catalog(name, cost_price, selling_price, category_id)
-    `);
+    let query = supabase.from("sim_cards").select(`*, shops(name, currency_code), product_master_catalog(name, cost_price, selling_price, category_id)`);
     
     if (userShopId && (userRole === "shop_manager" || userRole === "agent")) {
       query = query.eq("shop_id", userShopId);
@@ -112,78 +89,109 @@ const SimInventoryContent = () => {
     
     if (error) {
       toast.error("Failed to load SIM cards");
-    } else {
-      // Check for promotions
-      if (data) {
-        const simsWithPromo = await Promise.all(
-          data.map(async (sim) => {
-            const { data: hasPromo } = await supabase.rpc('has_active_promotion', {
+    } else if (data) {
+      const simsWithPromo = await Promise.all(
+        data.map(async (sim) => {
+          const { data: hasPromo } = await supabase.rpc('has_active_promotion', {
+            p_product_id: sim.master_product_id,
+            p_shop_id: sim.shop_id,
+            p_product_type: 'sim_card',
+            p_category_id: sim.product_master_catalog?.category_id
+          });
+          
+          let effectivePrice = sim.product_master_catalog?.selling_price || 0;
+          if (hasPromo) {
+            const { data: price } = await supabase.rpc('get_effective_price', {
               p_product_id: sim.master_product_id,
               p_shop_id: sim.shop_id,
               p_product_type: 'sim_card',
-              p_category_id: sim.product_master_catalog?.category_id
+              p_category_id: sim.product_master_catalog?.category_id,
+              p_agent_mode: userRole === 'agent' ? 'field' : 'shop'
             });
-            
-            let effectivePrice = sim.product_master_catalog?.selling_price || 0;
-            if (hasPromo) {
-              const { data: price } = await supabase.rpc('get_effective_price', {
-                p_product_id: sim.master_product_id,
-                p_shop_id: sim.shop_id,
-                p_product_type: 'sim_card',
-                p_category_id: sim.product_master_catalog?.category_id,
-                p_agent_mode: userRole === 'agent' ? 'field' : 'shop'
-              });
-              effectivePrice = price || effectivePrice;
-            }
-            
-            return { 
-              ...sim, 
-              has_promotion: hasPromo, 
-              effective_price: effectivePrice,
-              selling_price: sim.product_master_catalog?.selling_price || 0,
-              cost_price: sim.product_master_catalog?.cost_price || 0
-            };
-          })
-        );
-        setSimCards(simsWithPromo);
-      }
+            effectivePrice = price || effectivePrice;
+          }
+          
+          return { 
+            ...sim, 
+            has_promotion: hasPromo, 
+            effective_price: effectivePrice,
+            selling_price: sim.product_master_catalog?.selling_price || 0,
+            cost_price: sim.product_master_catalog?.cost_price || 0
+          };
+        })
+      );
+      setSimCards(simsWithPromo);
     }
     
     setLoading(false);
   };
 
-  const openEditDialog = (simCard: SimCard) => {
-    setEditingSimCard(simCard);
+  const openEditDialog = (sim: SimCard) => {
+    setEditingSimCard(sim);
     setFormData({
-      iccid: simCard.iccid || "",
-      batchNumber: simCard.batch_number || "",
-      expiryDate: simCard.expiry_date || "",
+      productName: sim.product_master_catalog?.name || sim.item_name || "",
+      barcode: sim.barcode || "",
+      iccid: sim.iccid || "",
+      batchNumber: sim.batch_number || "",
+      expiryDate: sim.expiry_date || "",
+      costPrice: sim.cost_price || 0,
+      sellingPrice: sim.selling_price || 0,
     });
     setShowEditDialog(true);
+  };
+
+  const handleDelete = async (sim: SimCard) => {
+    if (!["admin", "manager"].includes(userRole || "")) {
+      toast.error("Access denied");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Are you sure you want to permanently delete SIM card "${sim.product_master_catalog?.name || sim.item_name}" (Barcode: ${sim.barcode})? This action cannot be undone.`
+    );
+
+    if (!confirmed) return;
+
+    if (sim.sold_in_sale_id) {
+      toast.error("Cannot delete - this SIM card has been sold");
+      return;
+    }
+
+    const { error } = await supabase.from("sim_cards").delete().eq("id", sim.id);
+
+    if (error) {
+      toast.error("Error deleting SIM card: " + error.message);
+    } else {
+      toast.success("SIM card deleted successfully");
+      fetchData();
+    }
   };
 
   const handleUpdateSimCard = async () => {
     if (!editingSimCard) return;
 
-    const { error } = await supabase
-      .from("sim_cards")
-      .update({
-        iccid: formData.iccid || null,
-        batch_number: formData.batchNumber || null,
-        expiry_date: formData.expiryDate || null,
-      })
-      .eq("id", editingSimCard.id);
+    const updates: any = {
+      barcode: formData.barcode,
+      iccid: formData.iccid,
+      batch_number: formData.batchNumber,
+      expiry_date: formData.expiryDate || null,
+    };
+
+    if (["admin", "manager"].includes(userRole || "")) {
+      updates.cost_price = formData.costPrice;
+      updates.selling_price = formData.sellingPrice;
+    }
+
+    const { error } = await supabase.from("sim_cards").update(updates).eq("id", editingSimCard.id);
 
     if (error) {
       toast.error("Failed to update SIM card");
     } else {
       toast.success("SIM card updated successfully");
       setShowEditDialog(false);
-      setEditingSimCard(null);
       fetchData();
     }
   };
-
 
   const filteredSimCards = simCards.filter((sim) => {
     const matchesShop = selectedShop === "all" || sim.shop_id === selectedShop;
@@ -208,51 +216,6 @@ const SimInventoryContent = () => {
     }).length,
   };
 
-  const handleBulkImport = async () => {
-    if (!["admin", "manager", "shop_manager"].includes(userRole || "")) {
-      toast.error("Access denied: You don't have permission to import SIM cards");
-      return;
-    }
-
-    if (!csvFile) {
-      toast.error("Please select a CSV file");
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = async (e) => {
-      const text = e.target?.result as string;
-      const rows = text.split("\n").slice(1);
-      
-      const simData = rows
-        .filter((row) => row.trim())
-        .map((row) => {
-          const [barcode, iccid, batch_number, expiry_date, shop_id] = row.split(",").map((s) => s.trim());
-          return { barcode, iccid, batch_number, expiry_date: expiry_date || null, shop_id, status: "in_stock" };
-        });
-
-      if (userRole === "shop_manager") {
-        const invalidShops = simData.filter(s => s.shop_id !== userShopId);
-        if (invalidShops.length > 0) {
-          toast.error("Access denied: You can only import SIM cards to your own shop");
-          return;
-        }
-      }
-
-      const { error } = await supabase.from("sim_cards").insert(simData);
-      
-      if (error) {
-        toast.error("Failed to import SIM cards: " + error.message);
-      } else {
-        toast.success(`Successfully imported ${simData.length} SIM cards`);
-        setShowBulkImport(false);
-        setCsvFile(null);
-        fetchData();
-      }
-    };
-    reader.readAsText(csvFile);
-  };
-
   const getStatusBadge = (status: string) => {
     const variantMap: { [key: string]: "default" | "destructive" | "outline" | "secondary" } = {
       in_stock: "default",
@@ -269,48 +232,24 @@ const SimInventoryContent = () => {
     <div className="space-y-6">
       <div className="flex gap-2 justify-end">
         {["admin", "manager", "shop_manager"].includes(userRole || "") && (
-          <>
-            <Button onClick={() => setShowDistributeDialog(true)}>
-              <TruckIcon className="h-4 w-4 mr-2" />
-              {userRole === "shop_manager" ? "Add Stock" : "Distribute Stock"}
-            </Button>
-            <Dialog open={showBulkImport} onOpenChange={setShowBulkImport}>
-              <DialogTrigger asChild>
-                <Button variant="outline">
-                  <Upload className="h-4 w-4 mr-2" />
-                  Bulk Import
-                </Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>Bulk Import SIM Cards</DialogTitle>
-                </DialogHeader>
-                <div className="space-y-4">
-                  <p className="text-sm text-muted-foreground">
-                    Upload a CSV file with columns: barcode, iccid, batch_number, expiry_date, shop_id, master_product_id
-                  </p>
-                  <Input type="file" accept=".csv" onChange={(e) => setCsvFile(e.target.files?.[0] || null)} />
-                  <Button onClick={handleBulkImport} className="w-full">Import SIM Cards</Button>
-                </div>
-              </DialogContent>
-            </Dialog>
-          </>
+          <Button onClick={() => setShowDistributeDialog(true)}>
+            <TruckIcon className="h-4 w-4 mr-2" />
+            {userRole === "shop_manager" ? "Add Stock" : "Distribute Stock"}
+          </Button>
         )}
       </div>
 
-      {/* Distribute Stock Dialog */}
       <DistributeStockDialog
         open={showDistributeDialog}
         onOpenChange={setShowDistributeDialog}
         shops={shops}
-        masterProducts={masterProducts}
+        masterProducts={[]}
         productType="sim_card"
         userRole={userRole}
         userShopId={userShopId}
         onSuccess={fetchData}
       />
 
-      {/* Stats Dashboard */}
       <div className="grid gap-4 md:grid-cols-5">
         <StatCard title="Total SIMs" value={stats.total} icon={Package} />
         <StatCard title="In Stock" value={stats.in_stock} icon={CheckCircle} variant="success" />
@@ -319,7 +258,6 @@ const SimInventoryContent = () => {
         <StatCard title="Expiring Soon" value={stats.expiring_soon} icon={AlertTriangle} variant="warning" />
       </div>
 
-      {/* Filters */}
       <InventoryFilters
         searchTerm={searchTerm}
         onSearchChange={setSearchTerm}
@@ -332,7 +270,6 @@ const SimInventoryContent = () => {
         showShopFilter={userRole === "admin" || userRole === "manager"}
       />
 
-      {/* SIM Cards Table */}
       <Card>
         <CardHeader>
           <CardTitle>SIM Cards ({filteredSimCards.length})</CardTitle>
@@ -387,6 +324,7 @@ const SimInventoryContent = () => {
                   <TableCell>
                     <ActionsMenu
                       onEdit={() => openEditDialog(sim)}
+                      onDelete={() => handleDelete(sim)}
                       permissions={{
                         canEdit: ['admin', 'manager', 'shop_manager'].includes(userRole || ''),
                         canDelete: ['admin', 'manager'].includes(userRole || ''),
@@ -401,40 +339,78 @@ const SimInventoryContent = () => {
         </CardContent>
       </Card>
 
-      {/* Edit Dialog */}
       <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Edit SIM Card - Barcode: {editingSimCard?.barcode}</DialogTitle>
+            <DialogTitle>Edit SIM Card</DialogTitle>
           </DialogHeader>
-          <div className="space-y-4">
-            <div>
-              <Label>ICCID</Label>
-              <Input 
-                value={formData.iccid} 
-                onChange={(e) => setFormData({ ...formData, iccid: e.target.value })} 
-              />
+          {editingSimCard && (
+            <div className="space-y-4">
+              <div>
+                <Label>Product Name (Read-only)</Label>
+                <Input value={formData.productName} disabled className="bg-muted" />
+              </div>
+              <div>
+                <Label>Barcode</Label>
+                <Input
+                  value={formData.barcode}
+                  onChange={(e) => setFormData({ ...formData, barcode: e.target.value })}
+                />
+              </div>
+              <div>
+                <Label>ICCID</Label>
+                <Input
+                  value={formData.iccid}
+                  onChange={(e) => setFormData({ ...formData, iccid: e.target.value })}
+                />
+              </div>
+              <div>
+                <Label>Batch Number</Label>
+                <Input
+                  value={formData.batchNumber}
+                  onChange={(e) => setFormData({ ...formData, batchNumber: e.target.value })}
+                />
+              </div>
+              <div>
+                <Label>Expiry Date</Label>
+                <Input
+                  type="date"
+                  value={formData.expiryDate}
+                  onChange={(e) => setFormData({ ...formData, expiryDate: e.target.value })}
+                />
+              </div>
+              {["admin", "manager"].includes(userRole || "") && (
+                <>
+                  <div>
+                    <Label>Cost Price</Label>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      value={formData.costPrice}
+                      onChange={(e) =>
+                        setFormData({ ...formData, costPrice: parseFloat(e.target.value) || 0 })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <Label>Selling Price</Label>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      value={formData.sellingPrice}
+                      onChange={(e) =>
+                        setFormData({ ...formData, sellingPrice: parseFloat(e.target.value) || 0 })
+                      }
+                    />
+                  </div>
+                </>
+              )}
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setShowEditDialog(false)}>Cancel</Button>
+                <Button onClick={handleUpdateSimCard}>Save Changes</Button>
+              </div>
             </div>
-            <div>
-              <Label>Batch Number</Label>
-              <Input 
-                value={formData.batchNumber} 
-                onChange={(e) => setFormData({ ...formData, batchNumber: e.target.value })} 
-              />
-            </div>
-            <div>
-              <Label>Expiry Date</Label>
-              <Input 
-                type="date"
-                value={formData.expiryDate} 
-                onChange={(e) => setFormData({ ...formData, expiryDate: e.target.value })} 
-              />
-            </div>
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setShowEditDialog(false)}>Cancel</Button>
-              <Button onClick={handleUpdateSimCard}>Save Changes</Button>
-            </div>
-          </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>
