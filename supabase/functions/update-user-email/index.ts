@@ -48,13 +48,33 @@ serve(async (req) => {
 
     console.log('Caller role:', callerRole);
 
-    // Only admin and manager can update emails
-    if (!['admin', 'manager'].includes(callerRole)) {
-      throw new Error('Insufficient permissions - only admin and manager can update emails');
-    }
-
     // Parse request body
     const { user_id, new_email } = await req.json();
+
+    // Validate shop scope for managers
+    if (callerRole === 'manager') {
+      // Get manager's assigned shops
+      const { data: managerShops } = await supabaseClient
+        .from('shop_managers')
+        .select('shop_id')
+        .eq('manager_id', caller.id);
+      
+      // Get target user's shop
+      const { data: targetUser } = await supabaseClient
+        .from('profiles')
+        .select('shop_id')
+        .eq('id', user_id)
+        .single();
+      
+      // Verify manager has access to this shop
+      const hasAccess = managerShops?.some(s => s.shop_id === targetUser?.shop_id);
+      
+      if (!hasAccess) {
+        throw new Error('You can only update emails for users in your assigned shops');
+      }
+    } else if (!['admin'].includes(callerRole)) {
+      throw new Error('Insufficient permissions - only admin and manager can update emails');
+    }
 
     // Validation
     if (!user_id || !new_email) {

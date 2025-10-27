@@ -45,16 +45,55 @@ serve(async (req) => {
 
     const callerRole = callerRoles?.[0]?.role;
 
-    // Admin, manager, and shop_manager can view user emails
-    if (!['admin', 'manager', 'shop_manager'].includes(callerRole)) {
-      throw new Error('Insufficient permissions');
-    }
-
     // Parse request body
     const { user_id } = await req.json();
 
     if (!user_id) {
       throw new Error('Missing required field: user_id');
+    }
+
+    // Validate shop scope for managers and shop_managers
+    if (callerRole === 'manager') {
+      // Get manager's assigned shops
+      const { data: managerShops } = await supabaseClient
+        .from('shop_managers')
+        .select('shop_id')
+        .eq('manager_id', caller.id);
+      
+      // Get target user's shop
+      const { data: targetUser } = await supabaseClient
+        .from('profiles')
+        .select('shop_id')
+        .eq('id', user_id)
+        .single();
+      
+      // Verify manager has access to this shop
+      const hasAccess = managerShops?.some(s => s.shop_id === targetUser?.shop_id);
+      
+      if (!hasAccess) {
+        throw new Error('You can only view emails for users in your assigned shops');
+      }
+    } else if (callerRole === 'shop_manager') {
+      // Get caller's shop
+      const { data: callerProfile } = await supabaseClient
+        .from('profiles')
+        .select('shop_id')
+        .eq('id', caller.id)
+        .single();
+      
+      // Get target user's shop
+      const { data: targetUser } = await supabaseClient
+        .from('profiles')
+        .select('shop_id')
+        .eq('id', user_id)
+        .single();
+      
+      // Verify same shop
+      if (callerProfile?.shop_id !== targetUser?.shop_id) {
+        throw new Error('You can only view emails for users in your shop');
+      }
+    } else if (!['admin'].includes(callerRole)) {
+      throw new Error('Insufficient permissions');
     }
 
     // Get user email using admin API

@@ -254,15 +254,7 @@ const Transfers = () => {
         });
       }
 
-      // Log in audit_logs
-      await supabase.from("audit_logs").insert({
-        table_name: "profiles",
-        record_id: transfer.user_id,
-        action: "UPDATE",
-        user_id: user?.id,
-        old_data: { shop_id: transfer.from_shop_id },
-        new_data: { shop_id: transfer.to_shop_id },
-      });
+      // Audit log will be created automatically by database trigger
     }
 
     toast({
