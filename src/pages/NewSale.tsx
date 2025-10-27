@@ -772,7 +772,7 @@ const NewSale: React.FC = () => {
             <h1 className="text-xl font-bold">New Sale</h1>
           </div>
 
-          {(saleMode === "accessory" || saleMode === "phone" || saleMode === "airtime") && (
+          {(saleMode === "accessory" || saleMode === "phone" || saleMode === "airtime" || saleItems.length > 0) && (
             <Sheet open={cartOpen} onOpenChange={setCartOpen}>
               <SheetTrigger asChild>
                 <Button variant="secondary" size="sm" className="relative">
@@ -980,23 +980,34 @@ const NewSale: React.FC = () => {
                 <p>No products</p>
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+              <div className="space-y-2">
                 {filteredInventory.map((item) => (
                   <Card
                     key={item.id}
-                    className="p-2 cursor-pointer hover:shadow-md transition-shadow"
+                    className="p-3 cursor-pointer hover:shadow-md transition-shadow"
                     onClick={() => addItemToCart(item)}
                   >
-                    <div className="aspect-square bg-muted rounded-md mb-1 flex items-center justify-center">
-                      <Package className="h-8 w-8 text-muted-foreground" />
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-3 flex-1">
+                        <div className="h-12 w-12 bg-muted rounded-md flex items-center justify-center flex-shrink-0">
+                          <Package className="h-6 w-6 text-muted-foreground" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <h3 className="font-medium text-sm line-clamp-1">{item.item_name}</h3>
+                          <p className="text-xs text-muted-foreground">
+                            Stock: {item.stock_quantity}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="text-right flex-shrink-0 ml-3">
+                        <p className="text-primary font-bold text-sm">
+                          {shopCurrency} {item.unit_price.toFixed(2)}
+                        </p>
+                        <Badge variant="secondary" className="text-xs mt-1">
+                          Add to Cart
+                        </Badge>
+                      </div>
                     </div>
-                    <h3 className="font-medium text-xs mb-0.5 line-clamp-2">{item.item_name}</h3>
-                    <p className="text-primary font-bold text-sm">
-                      {shopCurrency} {item.unit_price.toFixed(2)}
-                    </p>
-                    <Badge variant="secondary" className="text-xs">
-                      {item.stock_quantity}
-                    </Badge>
                   </Card>
                 ))}
               </div>
@@ -1010,28 +1021,38 @@ const NewSale: React.FC = () => {
                 <p>No phones available</p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div className="space-y-2">
                 {availablePhones.map((phone) => (
                   <Card
                     key={phone.id}
                     className="p-3 cursor-pointer hover:shadow-md transition-shadow"
                     onClick={() => addPhoneToCart(phone)}
                   >
-                    <div className="aspect-square bg-muted rounded-md mb-2 flex items-center justify-center">
-                      <Smartphone className="h-12 w-12 text-muted-foreground" />
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-3 flex-1">
+                        <div className="h-12 w-12 bg-muted rounded-md flex items-center justify-center flex-shrink-0">
+                          <Smartphone className="h-6 w-6 text-muted-foreground" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <h3 className="font-medium text-sm line-clamp-1">
+                            {phone.product_master_catalog?.name || phone.model || "Phone"}
+                          </h3>
+                          <p className="text-xs text-muted-foreground font-mono">
+                            IMEI: {phone.imei}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="text-right flex-shrink-0 ml-3">
+                        {phone.product_master_catalog?.suggested_price && (
+                          <p className="text-primary font-bold text-sm">
+                            {shopCurrency} {phone.product_master_catalog.suggested_price}
+                          </p>
+                        )}
+                        <Badge variant="secondary" className="text-xs mt-1">
+                          Available
+                        </Badge>
+                      </div>
                     </div>
-                    <h3 className="font-medium text-sm mb-1 line-clamp-2">
-                      {phone.product_master_catalog?.name || phone.model || "Phone"}
-                    </h3>
-                    <p className="text-xs text-muted-foreground font-mono mb-1">IMEI: {phone.imei}</p>
-                    {phone.product_master_catalog?.suggested_price && (
-                      <p className="text-primary font-bold text-sm">
-                        {shopCurrency} {phone.product_master_catalog.suggested_price}
-                      </p>
-                    )}
-                    <Badge variant="secondary" className="text-xs mt-1">
-                      Available
-                    </Badge>
                   </Card>
                 ))}
               </div>
