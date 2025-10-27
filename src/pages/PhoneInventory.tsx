@@ -8,11 +8,16 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Upload, Smartphone, CheckCircle, XCircle, AlertTriangle, Package, TruckIcon, Edit } from "lucide-react";
+import { Upload, Smartphone, CheckCircle, XCircle, AlertTriangle, Package, TruckIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { DistributeStockDialog } from "@/components/DistributeStockDialog";
+import { PriceDisplay } from "@/components/inventory/PriceDisplay";
+import { ActionsMenu } from "@/components/inventory/ActionsMenu";
+import { StatCard } from "@/components/inventory/StatCard";
+import { InventoryFilters } from "@/components/inventory/InventoryFilters";
+import { formatCurrency } from "@/lib/utils";
 
 interface Phone {
   id: string;
@@ -28,7 +33,16 @@ interface Phone {
   master_product_id?: string | null;
   created_at: string;
   shops: { name: string; currency_code: string };
-  product_master_catalog?: { name: string } | null;
+  product_master_catalog?: { 
+    name: string;
+    cost_price?: number;
+    selling_price?: number;
+    category_id?: string | null;
+  } | null;
+  has_promotion?: boolean;
+  effective_price?: number;
+  cost_price?: number;
+  selling_price?: number;
 }
 
 interface Shop {
@@ -105,7 +119,11 @@ const PhoneInventoryContent = () => {
     }
 
     // Fetch phones with master product info
-    let query = supabase.from("phones").select("*, shops(name, currency_code), product_master_catalog(name)");
+    let query = supabase.from("phones").select(`
+      *, 
+      shops(name, currency_code), 
+      product_master_catalog(name, cost_price, selling_price, category_id)
+    `);
     
     if (userShopId && (userRole === "shop_manager" || userRole === "agent")) {
       query = query.eq("shop_id", userShopId);
@@ -116,7 +134,39 @@ const PhoneInventoryContent = () => {
     if (error) {
       toast.error("Failed to load phones");
     } else {
-      setPhones(data || []);
+      // Check for promotions
+      if (data) {
+        const phonesWithPromo = await Promise.all(
+          data.map(async (phone) => {
+            const { data: hasPromo } = await supabase.rpc('has_active_promotion', {
+              p_product_id: phone.master_product_id,
+              p_shop_id: phone.shop_id,
+              p_product_type: 'phone',
+              p_category_id: phone.product_master_catalog?.category_id
+            });
+            
+            let effectivePrice = phone.product_master_catalog?.selling_price || 0;
+            if (hasPromo) {
+              const { data: price } = await supabase.rpc('get_effective_price', {
+                p_product_id: phone.master_product_id,
+                p_shop_id: phone.shop_id,
+                p_product_type: 'phone',
+                p_category_id: phone.product_master_catalog?.category_id
+              });
+              effectivePrice = price || effectivePrice;
+            }
+            
+            return { 
+              ...phone, 
+              has_promotion: hasPromo, 
+              effective_price: effectivePrice,
+              selling_price: phone.product_master_catalog?.selling_price || 0,
+              cost_price: phone.product_master_catalog?.cost_price || 0
+            };
+          })
+        );
+        setPhones(phonesWithPromo);
+      }
     }
     
     setLoading(false);
@@ -298,95 +348,25 @@ const PhoneInventoryContent = () => {
 
       {/* Stats Dashboard */}
       <div className="grid gap-4 md:grid-cols-5">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Phones</CardTitle>
-            <Smartphone className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats.total}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">In Stock</CardTitle>
-            <CheckCircle className="h-4 w-4 text-green-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats.in_stock}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Sold</CardTitle>
-            <CheckCircle className="h-4 w-4 text-blue-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats.sold}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Faulty</CardTitle>
-            <XCircle className="h-4 w-4 text-red-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats.faulty}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Warranty Expiring</CardTitle>
-            <AlertTriangle className="h-4 w-4 text-yellow-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats.warranty_expiring}</div>
-          </CardContent>
-        </Card>
+        <StatCard title="Total Phones" value={stats.total} icon={Smartphone} />
+        <StatCard title="In Stock" value={stats.in_stock} icon={CheckCircle} variant="success" />
+        <StatCard title="Sold" value={stats.sold} icon={CheckCircle} variant="default" />
+        <StatCard title="Faulty" value={stats.faulty} icon={XCircle} variant="destructive" />
+        <StatCard title="Warranty Expiring" value={stats.warranty_expiring} icon={AlertTriangle} variant="warning" />
       </div>
 
       {/* Filters */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Filters</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-4 md:grid-cols-3">
-            <Input
-              placeholder="Search by IMEI, model, or serial..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-            {(userRole === "admin" || userRole === "manager") && (
-              <Select value={selectedShop} onValueChange={setSelectedShop}>
-                <SelectTrigger>
-                  <SelectValue placeholder="All Shops" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Shops</SelectItem>
-                  {shops.map((shop) => (
-                    <SelectItem key={shop.id} value={shop.id}>
-                      {shop.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger>
-                <SelectValue placeholder="All Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="in_stock">In Stock</SelectItem>
-                <SelectItem value="sold">Sold</SelectItem>
-                <SelectItem value="faulty">Faulty</SelectItem>
-                <SelectItem value="returned">Returned</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </CardContent>
-      </Card>
+      <InventoryFilters
+        searchTerm={searchTerm}
+        onSearchChange={setSearchTerm}
+        selectedShop={selectedShop}
+        onShopChange={setSelectedShop}
+        shops={shops}
+        statusFilter={statusFilter}
+        onStatusChange={setStatusFilter}
+        userRole={userRole}
+        showShopFilter={userRole === "admin" || userRole === "manager"}
+      />
 
       {/* Phones Table */}
       <Card>
@@ -402,11 +382,14 @@ const PhoneInventoryContent = () => {
                 <TableHead>Model</TableHead>
                 <TableHead>Serial Number</TableHead>
                 <TableHead>Status</TableHead>
+                {(userRole === "admin" || userRole === "manager") && (
+                  <TableHead className="text-right">Cost Price</TableHead>
+                )}
+                <TableHead className="text-right">Selling Price</TableHead>
                 <TableHead>Warranty Expires</TableHead>
-                  <TableHead>Shop</TableHead>
-                  <TableHead>Created</TableHead>
-                  <TableHead></TableHead>
-                </TableRow>
+                <TableHead>Shop</TableHead>
+                <TableHead></TableHead>
+              </TableRow>
             </TableHeader>
             <TableBody>
               {filteredPhones.map((phone) => (
@@ -418,15 +401,36 @@ const PhoneInventoryContent = () => {
                   <TableCell>{phone.model || "-"}</TableCell>
                   <TableCell className="font-mono">{phone.serial_number || "-"}</TableCell>
                   <TableCell>{getStatusBadge(phone.status)}</TableCell>
+                  {(userRole === "admin" || userRole === "manager") && (
+                    <TableCell className="text-right">
+                      {formatCurrency(phone.cost_price || 0, phone.shops.currency_code)}
+                    </TableCell>
+                  )}
+                  <TableCell className="text-right">
+                    <PriceDisplay
+                      costPrice={phone.cost_price || 0}
+                      sellingPrice={phone.effective_price || phone.selling_price || 0}
+                      currencyCode={phone.shops.currency_code}
+                      showProfit={false}
+                      isPromotional={phone.has_promotion}
+                      originalPrice={phone.selling_price}
+                      showCostToAdmins={false}
+                      userRole={userRole}
+                    />
+                  </TableCell>
                   <TableCell>
                     {phone.warranty_expires_at ? new Date(phone.warranty_expires_at).toLocaleDateString() : "-"}
                   </TableCell>
                   <TableCell>{phone.shops.name}</TableCell>
-                  <TableCell>{new Date(phone.created_at).toLocaleDateString()}</TableCell>
                   <TableCell>
-                    <Button variant="ghost" size="sm" onClick={() => openEditDialog(phone)}>
-                      <Edit className="h-4 w-4" />
-                    </Button>
+                    <ActionsMenu
+                      onEdit={() => openEditDialog(phone)}
+                      permissions={{
+                        canEdit: ['admin', 'manager', 'shop_manager'].includes(userRole || ''),
+                        canDelete: ['admin', 'manager'].includes(userRole || ''),
+                        canChangeStatus: false
+                      }}
+                    />
                   </TableCell>
                 </TableRow>
               ))}

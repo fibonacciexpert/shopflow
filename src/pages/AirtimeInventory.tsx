@@ -8,12 +8,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
-import { Edit, Package, FileDown, DollarSign, CheckCircle, AlertTriangle, XCircle, Search, TruckIcon, Smartphone } from "lucide-react";
+import { Edit, Package, FileDown, DollarSign, CheckCircle, AlertTriangle, XCircle, TruckIcon, Smartphone } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DistributeStockDialog } from "@/components/DistributeStockDialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { PriceDisplay } from "@/components/inventory/PriceDisplay";
+import { ActionsMenu } from "@/components/inventory/ActionsMenu";
+import { StockIndicator } from "@/components/inventory/StockIndicator";
+import { InventoryFilters } from "@/components/inventory/InventoryFilters";
+import { StatCard } from "@/components/inventory/StatCard";
 
 interface Shop {
   id: string;
@@ -42,38 +47,16 @@ interface InventoryItem {
   product_master_catalog?: {
     network_provider: string | null;
     denomination: number | null;
+    cost_price?: number;
+    selling_price?: number;
+    category_id?: string | null;
   };
+  has_promotion?: boolean;
+  effective_price?: number;
+  cost_price?: number;
+  selling_price?: number;
 }
 
-interface StatCardProps {
-  title: string;
-  value: string | number;
-  icon: React.ElementType;
-  variant?: "default" | "success" | "warning" | "destructive";
-}
-
-const StatCard = ({ title, value, icon: Icon, variant = "default" }: StatCardProps) => {
-  const variantStyles = {
-    default: "text-primary",
-    success: "text-green-600",
-    warning: "text-yellow-600",
-    destructive: "text-red-600"
-  };
-
-  return (
-    <Card>
-      <CardContent className="pt-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-sm font-medium text-muted-foreground">{title}</p>
-            <p className="text-2xl font-bold">{value}</p>
-          </div>
-          <Icon className={`h-8 w-8 ${variantStyles[variant]}`} />
-        </div>
-      </CardContent>
-    </Card>
-  );
-};
 
 const AirtimeInventoryContent = () => {
   const { userRole, userShopId } = useAuth();
@@ -129,7 +112,10 @@ const AirtimeInventoryContent = () => {
           *,
           product_master_catalog (
             network_provider,
-            denomination
+            denomination,
+            cost_price,
+            selling_price,
+            category_id
           )
         `)
         .eq("product_type", "airtime");
@@ -145,7 +131,40 @@ const AirtimeInventoryContent = () => {
       const { data, error } = await query.order("item_name");
 
       if (error) throw error;
-      setInventory(data || []);
+      
+      // Check for promotions
+      if (data) {
+        const itemsWithPromo = await Promise.all(
+          data.map(async (item) => {
+            const { data: hasPromo } = await supabase.rpc('has_active_promotion', {
+              p_product_id: item.master_product_id,
+              p_shop_id: item.shop_id,
+              p_product_type: 'airtime',
+              p_category_id: item.product_master_catalog?.category_id
+            });
+            
+            let effectivePrice = item.product_master_catalog?.selling_price || item.unit_price;
+            if (hasPromo) {
+              const { data: price } = await supabase.rpc('get_effective_price', {
+                p_product_id: item.master_product_id,
+                p_shop_id: item.shop_id,
+                p_product_type: 'airtime',
+                p_category_id: item.product_master_catalog?.category_id
+              });
+              effectivePrice = price || effectivePrice;
+            }
+            
+            return { 
+              ...item, 
+              has_promotion: hasPromo, 
+              effective_price: effectivePrice,
+              selling_price: item.product_master_catalog?.selling_price || item.unit_price,
+              cost_price: item.product_master_catalog?.cost_price || 0
+            };
+          })
+        );
+        setInventory(itemsWithPromo);
+      }
     } catch (error) {
       console.error("Error fetching airtime inventory:", error);
       toast({ title: "Failed to load airtime inventory", variant: "destructive" });
@@ -210,19 +229,6 @@ const AirtimeInventoryContent = () => {
     toast({ title: "Inventory exported successfully" });
   };
 
-  const getStockStatus = (current: number, reorder: number) => {
-    if (current === 0) return "Out of Stock";
-    if (current <= reorder * 0.5) return "Critical";
-    if (current <= reorder) return "Low Stock";
-    return "In Stock";
-  };
-
-  const getStockBadgeVariant = (current: number, reorder: number): "default" | "secondary" | "destructive" | "outline" => {
-    if (current === 0) return "destructive";
-    if (current <= reorder * 0.5) return "destructive";
-    if (current <= reorder) return "secondary";
-    return "default";
-  };
 
   const currentShop = shops.find(s => s.id === selectedShop);
 
@@ -281,63 +287,32 @@ const AirtimeInventoryContent = () => {
       </div>
 
       {/* Filters */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Filters</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-4 md:grid-cols-4">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search airtime..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-10"
-              />
-            </div>
-            {(userRole === "admin" || userRole === "manager") && (
-              <Select value={selectedShop} onValueChange={setSelectedShop}>
-                <SelectTrigger>
-                  <SelectValue placeholder="All Shops" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Shops</SelectItem>
-                  {shops.map((shop) => (
-                    <SelectItem key={shop.id} value={shop.id}>
-                      {shop.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-            <Select value={networkFilter} onValueChange={setNetworkFilter}>
-              <SelectTrigger>
-                <SelectValue placeholder="All Networks" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Networks</SelectItem>
-                {networks.map((network) => (
-                  <SelectItem key={network} value={network!}>
-                    {network}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger>
-                <SelectValue placeholder="All Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="in_stock">In Stock</SelectItem>
-                <SelectItem value="low_stock">Low Stock</SelectItem>
-                <SelectItem value="out_of_stock">Out of Stock</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </CardContent>
-      </Card>
+      <InventoryFilters
+        searchTerm={searchTerm}
+        onSearchChange={setSearchTerm}
+        selectedShop={selectedShop}
+        onShopChange={setSelectedShop}
+        shops={shops}
+        statusFilter={statusFilter}
+        onStatusChange={setStatusFilter}
+        userRole={userRole}
+        showShopFilter={userRole === "admin" || userRole === "manager"}
+        additionalFilters={
+          <Select value={networkFilter} onValueChange={setNetworkFilter}>
+            <SelectTrigger>
+              <SelectValue placeholder="All Networks" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Networks</SelectItem>
+              {networks.map((network) => (
+                <SelectItem key={network} value={network!}>
+                  {network}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        }
+      />
 
       {/* Actions */}
       <Card>
@@ -381,8 +356,11 @@ const AirtimeInventoryContent = () => {
                   <TableHead>Denomination</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Stock</TableHead>
-                  <TableHead className="text-right">Price</TableHead>
-                  <TableHead className="text-right">Reorder Level</TableHead>
+                  {(userRole === "admin" || userRole === "manager") && (
+                    <TableHead className="text-right">Cost Price</TableHead>
+                  )}
+                  <TableHead className="text-right">Selling Price</TableHead>
+                  <TableHead className="text-right">Reorder</TableHead>
                   <TableHead></TableHead>
                 </TableRow>
               </TableHeader>
@@ -398,21 +376,40 @@ const AirtimeInventoryContent = () => {
                       }
                     </TableCell>
                     <TableCell>
-                      <Badge variant={getStockBadgeVariant(item.stock_quantity, item.reorder_level)}>
-                        {getStockStatus(item.stock_quantity, item.reorder_level)}
-                      </Badge>
+                      <StockIndicator 
+                        current={item.stock_quantity} 
+                        reorderLevel={item.reorder_level}
+                        productType="inventory"
+                      />
                     </TableCell>
                     <TableCell className="text-right">{item.stock_quantity}</TableCell>
+                    {(userRole === "admin" || userRole === "manager") && (
+                      <TableCell className="text-right">
+                        {formatCurrency(item.cost_price || 0, currentShop?.currency_code)}
+                      </TableCell>
+                    )}
                     <TableCell className="text-right">
-                      {formatCurrency(item.unit_price, currentShop?.currency_code)}
+                      <PriceDisplay
+                        costPrice={item.cost_price || 0}
+                        sellingPrice={item.effective_price || item.selling_price || item.unit_price}
+                        currencyCode={currentShop?.currency_code || "KES"}
+                        showProfit={false}
+                        isPromotional={item.has_promotion}
+                        originalPrice={item.selling_price || item.unit_price}
+                        showCostToAdmins={false}
+                        userRole={userRole}
+                      />
                     </TableCell>
                     <TableCell className="text-right">{item.reorder_level}</TableCell>
                     <TableCell>
-                      {["admin", "manager", "shop_manager"].includes(userRole || "") && (
-                        <Button variant="ghost" size="sm" onClick={() => openEditDialog(item)}>
-                          <Edit className="h-4 w-4" />
-                        </Button>
-                      )}
+                      <ActionsMenu
+                        onEdit={() => openEditDialog(item)}
+                        permissions={{
+                          canEdit: ['admin', 'manager', 'shop_manager'].includes(userRole || ''),
+                          canDelete: ['admin', 'manager'].includes(userRole || ''),
+                          canChangeStatus: false
+                        }}
+                      />
                     </TableCell>
                   </TableRow>
                 ))}

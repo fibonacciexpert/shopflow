@@ -8,11 +8,16 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Upload, FileDown, AlertTriangle, Package, CheckCircle, XCircle, TruckIcon, Edit } from "lucide-react";
+import { Upload, FileDown, AlertTriangle, Package, CheckCircle, XCircle, TruckIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { DistributeStockDialog } from "@/components/DistributeStockDialog";
+import { PriceDisplay } from "@/components/inventory/PriceDisplay";
+import { ActionsMenu } from "@/components/inventory/ActionsMenu";
+import { StatCard } from "@/components/inventory/StatCard";
+import { InventoryFilters } from "@/components/inventory/InventoryFilters";
+import { formatCurrency } from "@/lib/utils";
 
 interface SimCard {
   id: string;
@@ -25,7 +30,16 @@ interface SimCard {
   master_product_id?: string | null;
   created_at: string;
   shops: { name: string; currency_code: string };
-  product_master_catalog?: { name: string } | null;
+  product_master_catalog?: { 
+    name: string;
+    cost_price?: number;
+    selling_price?: number;
+    category_id?: string | null;
+  } | null;
+  has_promotion?: boolean;
+  effective_price?: number;
+  cost_price?: number;
+  selling_price?: number;
 }
 
 interface Shop {
@@ -84,7 +98,11 @@ const SimInventoryContent = () => {
     }
 
     // Fetch SIM cards with master product info
-    let query = supabase.from("sim_cards").select("*, shops(name, currency_code), product_master_catalog(name)");
+    let query = supabase.from("sim_cards").select(`
+      *, 
+      shops(name, currency_code), 
+      product_master_catalog(name, cost_price, selling_price, category_id)
+    `);
     
     if (userShopId && (userRole === "shop_manager" || userRole === "agent")) {
       query = query.eq("shop_id", userShopId);
@@ -95,7 +113,40 @@ const SimInventoryContent = () => {
     if (error) {
       toast.error("Failed to load SIM cards");
     } else {
-      setSimCards(data || []);
+      // Check for promotions
+      if (data) {
+        const simsWithPromo = await Promise.all(
+          data.map(async (sim) => {
+            const { data: hasPromo } = await supabase.rpc('has_active_promotion', {
+              p_product_id: sim.master_product_id,
+              p_shop_id: sim.shop_id,
+              p_product_type: 'sim_card',
+              p_category_id: sim.product_master_catalog?.category_id
+            });
+            
+            let effectivePrice = sim.product_master_catalog?.selling_price || 0;
+            if (hasPromo) {
+              const { data: price } = await supabase.rpc('get_effective_price', {
+                p_product_id: sim.master_product_id,
+                p_shop_id: sim.shop_id,
+                p_product_type: 'sim_card',
+                p_category_id: sim.product_master_catalog?.category_id,
+                p_agent_mode: userRole === 'agent' ? 'field' : 'shop'
+              });
+              effectivePrice = price || effectivePrice;
+            }
+            
+            return { 
+              ...sim, 
+              has_promotion: hasPromo, 
+              effective_price: effectivePrice,
+              selling_price: sim.product_master_catalog?.selling_price || 0,
+              cost_price: sim.product_master_catalog?.cost_price || 0
+            };
+          })
+        );
+        setSimCards(simsWithPromo);
+      }
     }
     
     setLoading(false);
@@ -261,95 +312,25 @@ const SimInventoryContent = () => {
 
       {/* Stats Dashboard */}
       <div className="grid gap-4 md:grid-cols-5">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total SIMs</CardTitle>
-            <Package className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats.total}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">In Stock</CardTitle>
-            <CheckCircle className="h-4 w-4 text-green-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats.in_stock}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Sold</CardTitle>
-            <CheckCircle className="h-4 w-4 text-blue-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats.sold}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Expired</CardTitle>
-            <XCircle className="h-4 w-4 text-red-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats.expired}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Expiring Soon</CardTitle>
-            <AlertTriangle className="h-4 w-4 text-yellow-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats.expiring_soon}</div>
-          </CardContent>
-        </Card>
+        <StatCard title="Total SIMs" value={stats.total} icon={Package} />
+        <StatCard title="In Stock" value={stats.in_stock} icon={CheckCircle} variant="success" />
+        <StatCard title="Sold" value={stats.sold} icon={CheckCircle} variant="default" />
+        <StatCard title="Expired" value={stats.expired} icon={XCircle} variant="destructive" />
+        <StatCard title="Expiring Soon" value={stats.expiring_soon} icon={AlertTriangle} variant="warning" />
       </div>
 
       {/* Filters */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Filters</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-4 md:grid-cols-3">
-            <Input
-              placeholder="Search by barcode, ICCID, or batch..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-            {(userRole === "admin" || userRole === "manager") && (
-              <Select value={selectedShop} onValueChange={setSelectedShop}>
-                <SelectTrigger>
-                  <SelectValue placeholder="All Shops" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Shops</SelectItem>
-                  {shops.map((shop) => (
-                    <SelectItem key={shop.id} value={shop.id}>
-                      {shop.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger>
-                <SelectValue placeholder="All Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="in_stock">In Stock</SelectItem>
-                <SelectItem value="sold">Sold</SelectItem>
-                <SelectItem value="expired">Expired</SelectItem>
-                <SelectItem value="faulty">Faulty</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </CardContent>
-      </Card>
+      <InventoryFilters
+        searchTerm={searchTerm}
+        onSearchChange={setSearchTerm}
+        selectedShop={selectedShop}
+        onShopChange={setSelectedShop}
+        shops={shops}
+        statusFilter={statusFilter}
+        onStatusChange={setStatusFilter}
+        userRole={userRole}
+        showShopFilter={userRole === "admin" || userRole === "manager"}
+      />
 
       {/* SIM Cards Table */}
       <Card>
@@ -365,9 +346,12 @@ const SimInventoryContent = () => {
                 <TableHead>ICCID</TableHead>
                 <TableHead>Batch</TableHead>
                 <TableHead>Status</TableHead>
+                {(userRole === "admin" || userRole === "manager") && (
+                  <TableHead className="text-right">Cost Price</TableHead>
+                )}
+                <TableHead className="text-right">Selling Price</TableHead>
                 <TableHead>Expiry Date</TableHead>
                 <TableHead>Shop</TableHead>
-                <TableHead>Created</TableHead>
                 <TableHead></TableHead>
               </TableRow>
             </TableHeader>
@@ -381,13 +365,34 @@ const SimInventoryContent = () => {
                   <TableCell className="font-mono">{sim.iccid || "-"}</TableCell>
                   <TableCell>{sim.batch_number || "-"}</TableCell>
                   <TableCell>{getStatusBadge(sim.status)}</TableCell>
+                  {(userRole === "admin" || userRole === "manager") && (
+                    <TableCell className="text-right">
+                      {formatCurrency(sim.cost_price || 0, sim.shops.currency_code)}
+                    </TableCell>
+                  )}
+                  <TableCell className="text-right">
+                    <PriceDisplay
+                      costPrice={sim.cost_price || 0}
+                      sellingPrice={sim.effective_price || sim.selling_price || 0}
+                      currencyCode={sim.shops.currency_code}
+                      showProfit={false}
+                      isPromotional={sim.has_promotion || (userRole === 'agent' && sim.effective_price === 0)}
+                      originalPrice={sim.selling_price}
+                      showCostToAdmins={false}
+                      userRole={userRole}
+                    />
+                  </TableCell>
                   <TableCell>{sim.expiry_date ? new Date(sim.expiry_date).toLocaleDateString() : "-"}</TableCell>
                   <TableCell>{sim.shops.name}</TableCell>
-                  <TableCell>{new Date(sim.created_at).toLocaleDateString()}</TableCell>
                   <TableCell>
-                    <Button variant="ghost" size="sm" onClick={() => openEditDialog(sim)}>
-                      <Edit className="h-4 w-4" />
-                    </Button>
+                    <ActionsMenu
+                      onEdit={() => openEditDialog(sim)}
+                      permissions={{
+                        canEdit: ['admin', 'manager', 'shop_manager'].includes(userRole || ''),
+                        canDelete: ['admin', 'manager'].includes(userRole || ''),
+                        canChangeStatus: false
+                      }}
+                    />
                   </TableCell>
                 </TableRow>
               ))}
