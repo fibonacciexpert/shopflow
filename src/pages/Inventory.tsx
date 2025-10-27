@@ -5,6 +5,7 @@ import PhoneInventoryContent from "./PhoneInventory";
 import SimInventoryContent from "./SimInventory";
 import AccessoryInventoryContent from "./AccessoryInventory";
 import AirtimeInventoryContent from "./AirtimeInventory";
+import UnifiedInventoryContent from "./UnifiedInventory";
 
 const Inventory = () => {
   const [loading] = useState(false);
@@ -23,14 +24,19 @@ const Inventory = () => {
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
         </div>
       ) : (
-        <Tabs defaultValue="accessories" className="w-full">
+        <Tabs defaultValue="all" className="w-full">
           <TabsList>
+            <TabsTrigger value="all">All Items</TabsTrigger>
             <TabsTrigger value="accessories">Accessories</TabsTrigger>
             <TabsTrigger value="phones">Phones</TabsTrigger>
             <TabsTrigger value="sim_cards">SIM Cards</TabsTrigger>
             <TabsTrigger value="airtime">Airtime</TabsTrigger>
             <TabsTrigger value="suggestions">Suggestions</TabsTrigger>
           </TabsList>
+
+          <TabsContent value="all" className="mt-4">
+            <UnifiedInventoryContent />
+          </TabsContent>
 
           <TabsContent value="accessories" className="mt-4">
             <AccessoryInventoryContent />
