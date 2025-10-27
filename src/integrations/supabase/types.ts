@@ -578,6 +578,81 @@ export type Database = {
           },
         ]
       }
+      promotions: {
+        Row: {
+          created_at: string | null
+          created_by: string | null
+          description: string | null
+          discount_percentage: number | null
+          end_date: string
+          id: string
+          is_active: boolean | null
+          name: string
+          promotional_price: number
+          shop_id: string | null
+          start_date: string
+          target_id: string | null
+          target_product_type:
+            | Database["public"]["Enums"]["product_type"]
+            | null
+          target_type: string
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          created_by?: string | null
+          description?: string | null
+          discount_percentage?: number | null
+          end_date: string
+          id?: string
+          is_active?: boolean | null
+          name: string
+          promotional_price: number
+          shop_id?: string | null
+          start_date: string
+          target_id?: string | null
+          target_product_type?:
+            | Database["public"]["Enums"]["product_type"]
+            | null
+          target_type: string
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          created_by?: string | null
+          description?: string | null
+          discount_percentage?: number | null
+          end_date?: string
+          id?: string
+          is_active?: boolean | null
+          name?: string
+          promotional_price?: number
+          shop_id?: string | null
+          start_date?: string
+          target_id?: string | null
+          target_product_type?:
+            | Database["public"]["Enums"]["product_type"]
+            | null
+          target_type?: string
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "promotions_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "promotions_shop_id_fkey"
+            columns: ["shop_id"]
+            isOneToOne: false
+            referencedRelation: "shops"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sales: {
         Row: {
           agent_id: string
@@ -1116,6 +1191,16 @@ export type Database = {
           unit_price: number
         }[]
       }
+      get_effective_price: {
+        Args: {
+          p_agent_mode?: string
+          p_category_id?: string
+          p_product_id: string
+          p_product_type: string
+          p_shop_id: string
+        }
+        Returns: number
+      }
       get_recent_login_history: {
         Args: { limit_count?: number }
         Returns: {
@@ -1127,6 +1212,15 @@ export type Database = {
         }[]
       }
       get_user_shop_id: { Args: { _user_id: string }; Returns: string }
+      has_active_promotion: {
+        Args: {
+          p_category_id?: string
+          p_product_id: string
+          p_product_type: string
+          p_shop_id: string
+        }
+        Returns: boolean
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

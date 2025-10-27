@@ -20,6 +20,7 @@ import Shops from "./pages/admin/Shops";
 import Products from "./pages/admin/Products";
 import ProductsGuide from "./pages/admin/ProductsGuide";
 import Categories from "./pages/admin/Categories";
+import Promotions from "./pages/admin/Promotions";
 import Transfers from "./pages/Transfers";
 import ActivityMonitor from "./pages/ActivityMonitor";
 import AuditLogs from "./pages/AuditLogs";
@@ -49,6 +50,7 @@ const App = () => (
               <Route path="/admin/products" element={<ProtectedRoute allowedRoles={["admin", "manager"]}><Products /></ProtectedRoute>} />
               <Route path="/admin/products/guide" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager"]}><ProductsGuide /></ProtectedRoute>} />
               <Route path="/admin/categories" element={<ProtectedRoute allowedRoles={["admin", "manager"]}><Categories /></ProtectedRoute>} />
+              <Route path="/admin/promotions" element={<ProtectedRoute allowedRoles={["admin", "manager"]}><Promotions /></ProtectedRoute>} />
               <Route path="/transfers" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager", "agent"]}><Transfers /></ProtectedRoute>} />
               <Route path="/activity" element={<ProtectedRoute allowedRoles={["admin", "manager"]}><ActivityMonitor /></ProtectedRoute>} />
               <Route path="/audit-logs" element={<ProtectedRoute allowedRoles={["admin"]}><AuditLogs /></ProtectedRoute>} />

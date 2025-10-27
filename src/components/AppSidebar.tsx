@@ -1,4 +1,4 @@
-import { Home, Package, ShoppingCart, Users, Store, Settings, LogOut, BarChart3, Package2, User, ChevronUp, ArrowRightLeft, Activity, FileText, Smartphone, CreditCard, FolderTree } from "lucide-react";
+import { Home, Package, ShoppingCart, Users, Store, Settings, LogOut, BarChart3, Package2, User, ChevronUp, ArrowRightLeft, Activity, FileText, Smartphone, CreditCard, FolderTree, Tag } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { useState, useEffect } from "react";
@@ -58,6 +58,7 @@ const AppSidebar = () => {
     { title: "Shops", url: "/admin/shops", icon: Store, roles: ["admin", "manager"] },
     { title: "Products", url: "/admin/products", icon: Package2, roles: ["admin", "manager"] },
     { title: "Categories", url: "/admin/categories", icon: FolderTree, roles: ["admin", "manager"] },
+    { title: "Promotions", url: "/admin/promotions", icon: Tag, roles: ["admin", "manager"] },
     { title: "Audit Logs", url: "/audit-logs", icon: FileText, roles: ["admin"] },
   ];
 
