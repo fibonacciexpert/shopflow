@@ -33,71 +33,15 @@ export function DeleteSaleDialog({ sale, open, onOpenChange, onSuccess }: Delete
 
     setIsDeleting(true);
     try {
-      // Get all sales items for this sale
-      const { data: salesItems, error: itemsError } = await supabase
-        .from("sales_items")
-        .select("*")
-        .eq("sale_id", sale.id);
+      // Call edge function for atomic reversal
+      const { data, error } = await supabase.functions.invoke('reverse-sale', {
+        body: {
+          sale_id: sale.id,
+          reason: 'Manual reversal by user',
+        },
+      });
 
-      if (itemsError) throw itemsError;
-
-      // Reverse inventory changes for accessories
-      for (const item of salesItems || []) {
-        if (item.inventory_id) {
-          // Manually increment inventory
-          const { data: currentInv } = await supabase
-            .from("inventory")
-            .select("stock_quantity")
-            .eq("id", item.inventory_id)
-            .single();
-
-          if (currentInv) {
-            await supabase
-              .from("inventory")
-              .update({ 
-                stock_quantity: currentInv.stock_quantity + item.quantity
-              })
-              .eq("id", item.inventory_id);
-          }
-        }
-
-        // Reverse SIM card status
-        if (item.sim_card_id) {
-          await supabase
-            .from("sim_cards")
-            .update({
-              status: "in_stock",
-              sold_in_sale_id: null,
-              sold_by: null,
-              sold_at: null,
-            })
-            .eq("id", item.sim_card_id);
-        }
-      }
-
-      // Reverse phone status by finding phones sold in this sale
-      const { data: phones } = await supabase
-        .from("phones")
-        .select("id")
-        .eq("sold_in_sale_id", sale.id);
-
-      if (phones && phones.length > 0) {
-        await supabase
-          .from("phones")
-          .update({
-            status: "in_stock",
-            sold_in_sale_id: null,
-          })
-          .in("id", phones.map(p => p.id));
-      }
-
-      // Mark sale as cancelled (don't delete for audit trail)
-      const { error: saleError } = await supabase
-        .from("sales")
-        .update({ status: "cancelled" })
-        .eq("id", sale.id);
-
-      if (saleError) throw saleError;
+      if (error) throw error;
 
       toast({
         title: "Sale Cancelled",

@@ -1080,6 +1080,10 @@ export type Database = {
         Args: { p_agent_id: string; p_inventory_id: string; p_quantity: number }
         Returns: undefined
       }
+      reverse_sale_transaction: {
+        Args: { p_reason: string; p_reversed_by: string; p_sale_id: string }
+        Returns: undefined
+      }
     }
     Enums: {
       app_role: "admin" | "manager" | "shop_manager" | "agent"
