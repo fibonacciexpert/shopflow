@@ -704,11 +704,13 @@ export type Database = {
           id: string
           inventory_id: string | null
           item_name: string
+          original_price: number | null
           quantity: number
           sale_id: string
           sim_card_id: string | null
           subtotal: number
           unit_price: number
+          was_promotional: boolean | null
         }
         Insert: {
           barcode_scanned?: string | null
@@ -716,11 +718,13 @@ export type Database = {
           id?: string
           inventory_id?: string | null
           item_name: string
+          original_price?: number | null
           quantity: number
           sale_id: string
           sim_card_id?: string | null
           subtotal: number
           unit_price: number
+          was_promotional?: boolean | null
         }
         Update: {
           barcode_scanned?: string | null
@@ -728,11 +732,13 @@ export type Database = {
           id?: string
           inventory_id?: string | null
           item_name?: string
+          original_price?: number | null
           quantity?: number
           sale_id?: string
           sim_card_id?: string | null
           subtotal?: number
           unit_price?: number
+          was_promotional?: boolean | null
         }
         Relationships: [
           {

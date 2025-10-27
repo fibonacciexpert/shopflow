@@ -90,7 +90,7 @@ serve(async (req) => {
       if (item.inventory_id) {
         const { data: inventory, error: invError } = await supabase
           .from('inventory')
-          .select('unit_price, stock_quantity, shop_id')
+          .select('unit_price, stock_quantity, shop_id, master_product_id, category_id, product_type')
           .eq('id', item.inventory_id)
           .single();
 
@@ -120,17 +120,47 @@ serve(async (req) => {
           });
         }
 
-        // Use SERVER-SIDE price (not client-provided)
-        const itemTotal = parseFloat(inventory.unit_price) * quantity;
+        // Check for active promotion
+        let effectivePrice = parseFloat(inventory.unit_price);
+        let wasPromotional = false;
+        
+        if (inventory.master_product_id) {
+          const { data: hasPromo } = await supabase.rpc('has_active_promotion', {
+            p_product_id: inventory.master_product_id,
+            p_shop_id: shop_id,
+            p_product_type: inventory.product_type || 'accessory',
+            p_category_id: inventory.category_id || null
+          });
+
+          if (hasPromo) {
+            const { data: promoPrice } = await supabase.rpc('get_effective_price', {
+              p_product_id: inventory.master_product_id,
+              p_shop_id: shop_id,
+              p_product_type: inventory.product_type || 'accessory',
+              p_category_id: inventory.category_id || null,
+              p_agent_mode: agent_mode || 'shop'
+            });
+
+            if (promoPrice && promoPrice < effectivePrice) {
+              effectivePrice = parseFloat(promoPrice);
+              wasPromotional = true;
+            }
+          }
+        }
+
+        // Use SERVER-SIDE effective price (with promotions)
+        const itemTotal = effectivePrice * quantity;
         total += itemTotal;
 
         validatedItems.push({
           ...item,
           quantity,
-          unit_price: inventory.unit_price,
+          unit_price: effectivePrice,
+          original_price: parseFloat(inventory.unit_price),
+          was_promotional: wasPromotional,
           subtotal: itemTotal,
         });
-      } 
+      }
       // For phones, validate against phones table
       else if (item.phone_id) {
         const { data: phone, error: phoneError } = await supabase
@@ -254,6 +284,8 @@ serve(async (req) => {
           sim_card_id: item.sim_card_id || null,
           item_name: item.item_name,
           barcode_scanned: item.barcode || null,
+          original_price: item.original_price || null,
+          was_promotional: item.was_promotional || false,
         });
 
       if (itemError) {

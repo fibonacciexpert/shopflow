@@ -69,14 +69,14 @@ const Sales = () => {
         const [{ data: profilesData }, { data: shopsData }, { data: itemsData }] = await Promise.all([
           supabase.from("profiles").select("id, full_name").in("id", agentIds),
           supabase.from("shops").select("id, name, currency_code").in("id", shopIds),
-          supabase.from("sales_items").select("sale_id, item_name, quantity").in("sale_id", saleIds),
+          supabase.from("sales_items").select("sale_id, item_name, quantity, was_promotional").in("sale_id", saleIds),
         ]);
 
         const profilesMap = new Map(profilesData?.map(p => [p.id, p]) || []);
         const shopsMap = new Map(shopsData?.map(s => [s.id, s]) || []);
         
         // Group items by sale_id
-        const itemsMap = new Map<string, Array<{item_name: string, quantity: number}>>();
+        const itemsMap = new Map<string, Array<{item_name: string, quantity: number, was_promotional?: boolean}>>();
         itemsData?.forEach(item => {
           if (!itemsMap.has(item.sale_id)) {
             itemsMap.set(item.sale_id, []);
@@ -84,6 +84,7 @@ const Sales = () => {
           itemsMap.get(item.sale_id)!.push({
             item_name: item.item_name,
             quantity: item.quantity,
+            was_promotional: item.was_promotional,
           });
         });
 
