@@ -256,7 +256,7 @@ const NewSale: React.FC = () => {
             item_name: "SIM Cards",
             product_type: "sim_card",
             stock_quantity: 0,
-            unit_price: 0,
+            unit_price: 50,
             category: "SIM",
           })
           .select()
@@ -427,7 +427,9 @@ const NewSale: React.FC = () => {
           .eq("product_type", "sim_card")
           .maybeSingle();
         
-        const price = invData?.product_master_catalog?.suggested_price || invData?.unit_price || 0;
+        // Priority: 1. Master catalog, 2. Inventory price (if > 0), 3. Default 50
+        const price = invData?.product_master_catalog?.suggested_price 
+          || (invData?.unit_price && invData.unit_price > 0 ? invData.unit_price : 50);
         setSimPrice(price);
         
         if (data.status === "sold") {

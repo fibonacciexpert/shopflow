@@ -18,6 +18,10 @@ interface Sale {
   created_at: string;
   agent_profile?: { full_name: string };
   shop?: { name: string };
+  items?: Array<{
+    item_name: string;
+    quantity: number;
+  }>;
 }
 
 interface SalesTableProps {
@@ -48,6 +52,7 @@ export function SalesTable({ sales, currencyCode, canDeleteSale, onDeleteSale }:
           <TableRow>
             <TableHead>Date</TableHead>
             <TableHead>Agent</TableHead>
+            <TableHead>Items</TableHead>
             <TableHead>Shop</TableHead>
             <TableHead>Amount</TableHead>
             <TableHead>Payment</TableHead>
@@ -57,9 +62,27 @@ export function SalesTable({ sales, currencyCode, canDeleteSale, onDeleteSale }:
         </TableHeader>
         <TableBody>
           {sales.map((sale) => (
-            <TableRow key={sale.id}>
+          <TableRow key={sale.id}>
               <TableCell>{new Date(sale.created_at).toLocaleDateString()}</TableCell>
               <TableCell>{sale.agent_profile?.full_name || "Unknown"}</TableCell>
+              <TableCell>
+                {sale.items && sale.items.length > 0 ? (
+                  <div className="space-y-1">
+                    {sale.items.slice(0, 2).map((item, idx) => (
+                      <div key={idx} className="text-sm">
+                        {item.quantity}x {item.item_name}
+                      </div>
+                    ))}
+                    {sale.items.length > 2 && (
+                      <div className="text-xs text-muted-foreground">
+                        +{sale.items.length - 2} more
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <span className="text-muted-foreground">—</span>
+                )}
+              </TableCell>
               <TableCell>{sale.shop?.name || "—"}</TableCell>
               <TableCell className="font-medium">
                 {formatCurrency(Number(sale.total_amount), currencyCode)}

@@ -33,6 +33,8 @@ export function DeleteSaleDialog({ sale, open, onOpenChange, onSuccess }: Delete
 
     setIsDeleting(true);
     try {
+      console.log("Invoking reverse-sale for:", sale.id);
+      
       // Call edge function for atomic reversal
       const { data, error } = await supabase.functions.invoke('reverse-sale', {
         body: {
@@ -41,7 +43,31 @@ export function DeleteSaleDialog({ sale, open, onOpenChange, onSuccess }: Delete
         },
       });
 
-      if (error) throw error;
+      console.log("Reverse-sale response:", { data, error });
+
+      if (error) {
+        console.error("Edge function error:", error);
+        
+        // Provide specific error messages
+        let errorMsg = "Failed to reverse sale. Please try again.";
+        
+        if (error.message?.includes("not found")) {
+          errorMsg = "Sale not found in the database.";
+        } else if (error.message?.includes("cannot be reversed")) {
+          errorMsg = "This sale cannot be reversed (status may not be 'completed').";
+        } else if (error.message?.includes("Unauthorized") || error.message?.includes("permission")) {
+          errorMsg = "You don't have permission to reverse this sale. Contact an admin.";
+        } else if (error.message) {
+          errorMsg = `Error: ${error.message}`;
+        }
+        
+        throw new Error(errorMsg);
+      }
+
+      // Check if function returned success
+      if (!data || data.error) {
+        throw new Error(data?.error || "Sale reversal failed");
+      }
 
       toast({
         title: "Sale Cancelled",
