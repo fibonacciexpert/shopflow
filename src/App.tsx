@@ -24,6 +24,7 @@ import Promotions from "./pages/admin/Promotions";
 import Transfers from "./pages/Transfers";
 import ActivityMonitor from "./pages/ActivityMonitor";
 import AuditLogs from "./pages/AuditLogs";
+import Profit from "./pages/reports/Profit";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -43,6 +44,7 @@ const App = () => (
               <Route path="/sales" element={<ProtectedRoute><Sales /></ProtectedRoute>} />
               <Route path="/sales/new" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager", "agent"]}><NewSale /></ProtectedRoute>} />
               <Route path="/reports" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager", "agent"]}><Reports /></ProtectedRoute>} />
+              <Route path="/reports/profit" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager"]}><Profit /></ProtectedRoute>} />
               <Route path="/inventory" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager"]}><Inventory /></ProtectedRoute>} />
               <Route path="/inventory/low-stock" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager"]}><LowStockItems /></ProtectedRoute>} />
               <Route path="/admin/users" element={<ProtectedRoute allowedRoles={["admin", "manager", "shop_manager"]}><Users /></ProtectedRoute>} />

@@ -2,7 +2,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatCurrency } from "@/lib/utils";
-import { MoreVertical, XCircle } from "lucide-react";
+import { MoreVertical, XCircle, Tag } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,6 +21,7 @@ interface Sale {
   items?: Array<{
     item_name: string;
     quantity: number;
+    was_promotional?: boolean;
   }>;
 }
 
@@ -84,8 +85,18 @@ export function SalesTable({ sales, currencyCode, canDeleteSale, onDeleteSale }:
                 )}
               </TableCell>
               <TableCell>{sale.shop?.name || "—"}</TableCell>
-              <TableCell className="font-medium">
-                {formatCurrency(Number(sale.total_amount), currencyCode)}
+              <TableCell>
+                <div className="flex items-center gap-2">
+                  <span className="font-medium">
+                    {formatCurrency(Number(sale.total_amount), currencyCode)}
+                  </span>
+                  {sale.items?.some(item => item.was_promotional) && (
+                    <Badge variant="outline" className="text-xs border-green-500 text-green-600">
+                      <Tag className="h-3 w-3 mr-1" />
+                      PROMO
+                    </Badge>
+                  )}
+                </div>
               </TableCell>
               <TableCell className="capitalize">{sale.payment_method}</TableCell>
               <TableCell>

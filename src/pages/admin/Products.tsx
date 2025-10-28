@@ -42,6 +42,8 @@ const Products = () => {
     requires_barcode: true,
     requires_serial_tracking: false,
     suggested_price: "",
+    cost_price: "",
+    selling_price: "",
     network_provider: "",
     denomination: "",
   });
@@ -83,15 +85,21 @@ const Products = () => {
       return;
     }
 
+    // Auto-set barcode/serial requirements based on product type
+    const requiresBarcode = ['accessory', 'sim_card', 'airtime'].includes(newProduct.product_type);
+    const requiresSerial = newProduct.product_type === 'phone';
+
     const { error } = await supabase.from("product_master_catalog").insert([
       {
         name: newProduct.name,
         description: newProduct.description || null,
         category_id: newProduct.category_id === "none" ? null : newProduct.category_id,
         product_type: newProduct.product_type,
-        requires_barcode: newProduct.requires_barcode,
-        requires_serial_tracking: newProduct.requires_serial_tracking,
+        requires_barcode: requiresBarcode,
+        requires_serial_tracking: requiresSerial,
         suggested_price: newProduct.suggested_price ? parseFloat(newProduct.suggested_price) : null,
+        cost_price: newProduct.cost_price ? parseFloat(newProduct.cost_price) : null,
+        selling_price: newProduct.selling_price ? parseFloat(newProduct.selling_price) : null,
         network_provider: newProduct.product_type === "airtime" && newProduct.network_provider ? newProduct.network_provider : null,
         denomination: newProduct.product_type === "airtime" && newProduct.denomination ? parseFloat(newProduct.denomination) : null,
       },
@@ -110,6 +118,8 @@ const Products = () => {
         requires_barcode: true,
         requires_serial_tracking: false,
         suggested_price: "",
+        cost_price: "",
+        selling_price: "",
         network_provider: "",
         denomination: "",
       });
@@ -189,12 +199,12 @@ const Products = () => {
               Add Product
             </Button>
           </DialogTrigger>
-          <DialogContent className="max-w-2xl">
+          <DialogContent className="max-w-2xl max-h-[90vh]">
             <DialogHeader>
               <DialogTitle>Create Master Product</DialogTitle>
               <DialogDescription>Add a new product template</DialogDescription>
             </DialogHeader>
-            <div className="space-y-4 max-h-[60vh] overflow-y-auto">
+            <div className="space-y-4 overflow-y-auto pr-2" style={{ maxHeight: 'calc(90vh - 180px)' }}>
               <div>
                 <Label>Product Name</Label>
                 <Input
@@ -287,6 +297,44 @@ const Products = () => {
                   placeholder="100"
                 />
               </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>Cost Price (Buying Price)</Label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    value={newProduct.cost_price}
+                    onChange={(e) => setNewProduct({ ...newProduct, cost_price: e.target.value })}
+                    placeholder="100.00"
+                  />
+                  <p className="text-xs text-muted-foreground mt-1">
+                    What you pay to suppliers
+                  </p>
+                </div>
+                <div>
+                  <Label>Selling Price (Retail Price)</Label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    value={newProduct.selling_price}
+                    onChange={(e) => setNewProduct({ ...newProduct, selling_price: e.target.value })}
+                    placeholder="150.00"
+                  />
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Default retail price
+                  </p>
+                </div>
+              </div>
+              {newProduct.cost_price && newProduct.selling_price && (
+                <div className="bg-muted p-3 rounded-lg">
+                  <p className="text-sm font-medium">
+                    Profit Margin:{' '}
+                    <span className="text-green-600">
+                      {(((parseFloat(newProduct.selling_price) - parseFloat(newProduct.cost_price)) / parseFloat(newProduct.cost_price)) * 100).toFixed(1)}%
+                    </span>
+                  </p>
+                </div>
+              )}
               <div className="flex items-center space-x-2">
                 <Checkbox
                   id="barcode"
@@ -346,7 +394,9 @@ const Products = () => {
                   <TableHead>Product Name</TableHead>
                   <TableHead>Category</TableHead>
                   <TableHead>Type</TableHead>
-                  <TableHead>Suggested Price</TableHead>
+                  <TableHead>Cost Price</TableHead>
+                  <TableHead>Selling Price</TableHead>
+                  <TableHead>Margin</TableHead>
                   <TableHead>Barcode</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
@@ -366,7 +416,21 @@ const Products = () => {
                       <Badge variant="outline">{product.product_type}</Badge>
                     </TableCell>
                     <TableCell>
-                      {product.suggested_price ? `KES ${product.suggested_price}` : "—"}
+                      {(product as any).cost_price ? `KES ${(product as any).cost_price.toFixed(2)}` : "—"}
+                    </TableCell>
+                    <TableCell>
+                      {(product as any).selling_price ? `KES ${(product as any).selling_price.toFixed(2)}` : "—"}
+                    </TableCell>
+                    <TableCell>
+                      {(product as any).cost_price && (product as any).selling_price ? (
+                        <span className={`font-medium ${
+                          (((product as any).selling_price - (product as any).cost_price) / (product as any).cost_price * 100) > 20 
+                            ? 'text-green-600' 
+                            : 'text-yellow-600'
+                        }`}>
+                          {((((product as any).selling_price - (product as any).cost_price) / (product as any).cost_price) * 100).toFixed(1)}%
+                        </span>
+                      ) : "—"}
                     </TableCell>
                     <TableCell>
                       {product.requires_barcode ? (
