@@ -2,11 +2,15 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { format } from "date-fns";
+import { useNavigate } from "react-router-dom";
 import { ReportsFilters } from "@/components/reports/ReportsFilters";
 import { ReportCards } from "@/components/reports/ReportCards";
 import { SalesTrendChart } from "@/components/reports/SalesTrendChart";
 import { TopProductsTable } from "@/components/reports/TopProductsTable";
 import { AgentPerformanceTable } from "@/components/reports/AgentPerformanceTable";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { DollarSign, ArrowRight } from "lucide-react";
 
 interface Shop {
   id: string;
@@ -23,6 +27,7 @@ interface ReportData {
 
 const Reports = () => {
   const { userRole, userShopId } = useAuth();
+  const navigate = useNavigate();
   const [dateFrom, setDateFrom] = useState<Date>(new Date(new Date().setDate(new Date().getDate() - 30)));
   const [dateTo, setDateTo] = useState<Date>(new Date());
   const [shops, setShops] = useState<Shop[]>([]);
@@ -236,6 +241,28 @@ const Reports = () => {
       ) : (
         <>
           <ReportCards data={reportData} currencyCode={currencyCode} />
+          
+          {(userRole === "admin" || userRole === "manager" || userRole === "shop_manager") && (
+            <Card className="border-primary/20 hover:border-primary/40 transition-colors cursor-pointer" onClick={() => navigate("/reports/profit")}>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="p-3 rounded-lg bg-primary/10">
+                      <DollarSign className="h-6 w-6 text-primary" />
+                    </div>
+                    <div>
+                      <CardTitle className="text-lg">Profit Analysis</CardTitle>
+                      <CardDescription>View detailed profit margins and performance metrics</CardDescription>
+                    </div>
+                  </div>
+                  <Button variant="ghost" size="icon">
+                    <ArrowRight className="h-5 w-5" />
+                  </Button>
+                </div>
+              </CardHeader>
+            </Card>
+          )}
+          
           <SalesTrendChart data={salesTrend} />
           <TopProductsTable products={topProducts} currencyCode={currencyCode} />
           {(userRole === "admin" || userRole === "manager" || userRole === "shop_manager") && (
