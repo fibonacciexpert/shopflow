@@ -144,6 +144,8 @@ const Products = () => {
         requires_barcode: editingProduct.requires_barcode,
         requires_serial_tracking: editingProduct.requires_serial_tracking,
         suggested_price: editingProduct.suggested_price,
+        cost_price: (editingProduct as any).cost_price || null,
+        selling_price: (editingProduct as any).selling_price || null,
       })
       .eq("id", editingProduct.id);
 
@@ -617,6 +619,48 @@ const Products = () => {
                   placeholder="100"
                 />
               </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>Cost Price (Buying Price)</Label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    value={(editingProduct as any).cost_price || ""}
+                    onChange={(e) =>
+                      setEditingProduct({
+                        ...editingProduct,
+                        cost_price: e.target.value ? parseFloat(e.target.value) : null,
+                      } as any)
+                    }
+                    placeholder="100.00"
+                  />
+                </div>
+                <div>
+                  <Label>Selling Price (Retail Price)</Label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    value={(editingProduct as any).selling_price || ""}
+                    onChange={(e) =>
+                      setEditingProduct({
+                        ...editingProduct,
+                        selling_price: e.target.value ? parseFloat(e.target.value) : null,
+                      } as any)
+                    }
+                    placeholder="150.00"
+                  />
+                </div>
+              </div>
+              {(editingProduct as any).cost_price && (editingProduct as any).selling_price && (
+                <div className="bg-muted p-3 rounded-lg">
+                  <p className="text-sm font-medium">
+                    Profit Margin:{' '}
+                    <span className="text-green-600">
+                      {(((parseFloat((editingProduct as any).selling_price) - parseFloat((editingProduct as any).cost_price)) / parseFloat((editingProduct as any).cost_price)) * 100).toFixed(1)}%
+                    </span>
+                  </p>
+                </div>
+              )}
               <div className="flex items-center space-x-2">
                 <Checkbox
                   id="edit-barcode"

@@ -11,6 +11,7 @@ import { SaleCart } from "@/components/sales/SaleCart";
 import { AccessoryBrowser } from "@/components/sales/AccessoryBrowser";
 import { PhoneBrowser } from "@/components/sales/PhoneBrowser";
 import { SimFlow } from "@/components/sales/SimFlow";
+import { SimBrowser } from "@/components/sales/SimBrowser";
 import { AirtimeBrowser } from "@/components/sales/AirtimeBrowser";
 
 // Import custom hooks
@@ -32,6 +33,7 @@ const NewSale = () => {
   const [selectedShopId, setSelectedShopId] = useState<string>(userShopId || "");
   const [cartOpen, setCartOpen] = useState(false);
   const [showAccessoryScanner, setShowAccessoryScanner] = useState(false);
+  const [showSimBrowser, setShowSimBrowser] = useState(false);
 
   // Data fetching hook
   const {
@@ -243,7 +245,7 @@ const NewSale = () => {
                 toast({ title: "Added", description: sim.item_name || "SIM Card" });
               }}
               onReopenScanner={reopenScanner}
-              onShowSimBrowser={() => {}}
+              onShowSimBrowser={() => setShowSimBrowser(true)}
             />
           )}
 
@@ -258,6 +260,26 @@ const NewSale = () => {
             />
           )}
         </>
+      )}
+
+      {/* SIM Browser */}
+      {showSimBrowser && (
+        <div className="fixed inset-0 bg-background/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="w-full max-w-4xl max-h-[90vh] overflow-auto">
+            <SimBrowser
+              sims={sims}
+              currency={shopCurrency}
+              simPrice={simPrice}
+              agentMode={agentMode}
+              onAddToCart={(sim, price) => {
+                addSim(sim, price);
+                toast({ title: "Added", description: sim.item_name || "SIM Card" });
+                setShowSimBrowser(false);
+              }}
+              onClose={() => setShowSimBrowser(false)}
+            />
+          </div>
+        </div>
       )}
 
       {/* Cart */}

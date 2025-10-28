@@ -50,14 +50,23 @@ serve(async (req) => {
 
     console.log(`[process-sale] Processing sale for user ${user.id}, shop ${shop_id}, ${items.length} items`);
 
-    // Verify user belongs to shop
+    // Get user profile and roles
     const { data: profile } = await supabase
       .from('profiles')
       .select('shop_id')
       .eq('id', user.id)
       .single();
 
-    if (!profile || profile.shop_id !== shop_id) {
+    const { data: userRoles } = await supabase
+      .from('user_roles')
+      .select('role')
+      .eq('user_id', user.id);
+
+    const roles = userRoles?.map(r => r.role) || [];
+    const isAdminOrManager = roles.includes('admin') || roles.includes('manager');
+
+    // Admin/Manager can sell at any shop, others must match their assigned shop
+    if (!isAdminOrManager && (!profile || profile.shop_id !== shop_id)) {
       console.error(`[process-sale] User ${user.id} not authorized for shop ${shop_id}`);
       return new Response(JSON.stringify({ error: 'Not authorized for this shop' }), {
         status: 403,
@@ -90,7 +99,16 @@ serve(async (req) => {
       if (item.inventory_id) {
         const { data: inventory, error: invError } = await supabase
           .from('inventory')
-          .select('unit_price, stock_quantity, shop_id, master_product_id, category_id, product_type')
+          .select(`
+            unit_price, 
+            stock_quantity, 
+            shop_id, 
+            master_product_id, 
+            category_id, 
+            product_type,
+            cost_price,
+            product_master_catalog(cost_price, selling_price)
+          `)
           .eq('id', item.inventory_id)
           .single();
 
@@ -148,6 +166,11 @@ serve(async (req) => {
           }
         }
 
+        // Determine cost price for profit tracking
+        const cost_price = inventory.cost_price || 
+                          (inventory.product_master_catalog as any)?.cost_price || 
+                          0;
+
         // Use SERVER-SIDE effective price (with promotions)
         const itemTotal = effectivePrice * quantity;
         total += itemTotal;
@@ -157,6 +180,7 @@ serve(async (req) => {
           quantity,
           unit_price: effectivePrice,
           original_price: parseFloat(inventory.unit_price),
+          cost_price: cost_price,
           was_promotional: wasPromotional,
           subtotal: itemTotal,
         });
@@ -165,7 +189,13 @@ serve(async (req) => {
       else if (item.phone_id) {
         const { data: phone, error: phoneError } = await supabase
           .from('phones')
-          .select('shop_id, master_product_id')
+          .select(`
+            shop_id, 
+            master_product_id,
+            cost_price,
+            selling_price,
+            product_master_catalog(cost_price, selling_price)
+          `)
           .eq('id', item.phone_id)
           .eq('status', 'in_stock')
           .single();
@@ -193,11 +223,17 @@ serve(async (req) => {
           });
         }
 
+        // Get cost price for profit tracking
+        const cost_price = phone.cost_price || 
+                          (phone.product_master_catalog as any)?.cost_price || 
+                          0;
+
         total += price;
         validatedItems.push({
           ...item,
           quantity: 1,
           unit_price: price,
+          cost_price: cost_price,
           subtotal: price,
         });
       }
@@ -205,7 +241,14 @@ serve(async (req) => {
       else if (item.sim_card_id) {
         const { data: sim, error: simError } = await supabase
           .from('sim_cards')
-          .select('shop_id, status')
+          .select(`
+            shop_id, 
+            status,
+            master_product_id,
+            cost_price,
+            selling_price,
+            product_master_catalog(cost_price, selling_price)
+          `)
           .eq('id', item.sim_card_id)
           .single();
 
@@ -230,13 +273,48 @@ serve(async (req) => {
           });
         }
 
-        const price = parseFloat(item.price) || 0;
-        total += price;
+        // Get cost price for profit tracking
+        const cost_price = sim.cost_price || 
+                          (sim.product_master_catalog as any)?.cost_price || 
+                          0;
+
+        // Check for promotional pricing
+        let effectivePrice = parseFloat(item.price) || 0;
+        let wasPromotional = false;
+        
+        if (sim.master_product_id && effectivePrice > 0) {
+          const { data: hasPromo } = await supabase.rpc('has_active_promotion', {
+            p_product_id: sim.master_product_id,
+            p_shop_id: shop_id,
+            p_product_type: 'sim_card',
+            p_category_id: null
+          });
+
+          if (hasPromo) {
+            const { data: promoPrice } = await supabase.rpc('get_effective_price', {
+              p_product_id: sim.master_product_id,
+              p_shop_id: shop_id,
+              p_product_type: 'sim_card',
+              p_category_id: null,
+              p_agent_mode: agent_mode || 'shop'
+            });
+
+            if (promoPrice !== null && promoPrice < effectivePrice) {
+              effectivePrice = parseFloat(promoPrice);
+              wasPromotional = true;
+            }
+          }
+        }
+
+        total += effectivePrice;
         validatedItems.push({
           ...item,
           quantity: 1,
-          unit_price: price,
-          subtotal: price,
+          unit_price: effectivePrice,
+          original_price: parseFloat(item.price) || 0,
+          cost_price: cost_price,
+          was_promotional: wasPromotional,
+          subtotal: effectivePrice,
         });
       } else {
         return new Response(JSON.stringify({ error: `Invalid item: ${item.item_name}` }), {
@@ -286,6 +364,7 @@ serve(async (req) => {
           barcode_scanned: item.barcode || null,
           original_price: item.original_price || null,
           was_promotional: item.was_promotional || false,
+          cost_price: item.cost_price || 0,
         });
 
       if (itemError) {
