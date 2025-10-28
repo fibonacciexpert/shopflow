@@ -5,8 +5,9 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Search, Package, Pencil, Ban, CheckCircle } from "lucide-react";
+import { Plus, Search, Package } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { ActionsMenu } from "@/components/inventory/ActionsMenu";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -170,6 +171,74 @@ const Products = () => {
         title: "Success",
         description: `Product ${newStatus === "active" ? "activated" : "deactivated"} successfully`,
       });
+      fetchProducts();
+    }
+  };
+
+  const handleDelete = async (product: Product) => {
+    const confirmed = window.confirm(
+      `Are you sure you want to permanently delete "${product.name}"? This action cannot be undone.`
+    );
+    
+    if (!confirmed) return;
+
+    // Check if product is used in inventory
+    const { data: inventoryCheck } = await supabase
+      .from("inventory")
+      .select("id")
+      .eq("master_product_id", product.id)
+      .limit(1);
+
+    if (inventoryCheck && inventoryCheck.length > 0) {
+      toast({
+        title: "Cannot delete",
+        description: "This product is being used in inventory and cannot be deleted.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Check if product is used in phones
+    const { data: phonesCheck } = await supabase
+      .from("phones")
+      .select("id")
+      .eq("master_product_id", product.id)
+      .limit(1);
+
+    if (phonesCheck && phonesCheck.length > 0) {
+      toast({
+        title: "Cannot delete",
+        description: "This product is being used in phones inventory and cannot be deleted.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Check if product is used in SIM cards
+    const { data: simsCheck } = await supabase
+      .from("sim_cards")
+      .select("id")
+      .eq("master_product_id", product.id)
+      .limit(1);
+
+    if (simsCheck && simsCheck.length > 0) {
+      toast({
+        title: "Cannot delete",
+        description: "This product is being used in SIM cards inventory and cannot be deleted.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const { error } = await supabase
+      .from("product_master_catalog")
+      .delete()
+      .eq("id", product.id);
+
+    if (error) {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    } else {
+      toast({ title: "Success", description: "Product deleted successfully" });
       fetchProducts();
     }
   };
@@ -440,31 +509,22 @@ const Products = () => {
                       )}
                     </TableCell>
                     <TableCell>
-                      <Badge variant={product.status === "active" ? "default" : "secondary"}>
+                      <Badge variant={product.status === "active" ? "default" : "outline"}>
                         {product.status}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">
-                      <div className="flex justify-end gap-2">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => openEditDialog(product)}
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleToggleStatus(product)}
-                        >
-                          {product.status === "active" ? (
-                            <Ban className="h-4 w-4 text-destructive" />
-                          ) : (
-                            <CheckCircle className="h-4 w-4 text-green-600" />
-                          )}
-                        </Button>
-                      </div>
+                      <ActionsMenu
+                        onEdit={() => openEditDialog(product)}
+                        onDelete={() => handleDelete(product)}
+                        onToggleStatus={() => handleToggleStatus(product)}
+                        status={product.status}
+                        permissions={{
+                          canEdit: true,
+                          canDelete: true,
+                          canChangeStatus: true,
+                        }}
+                      />
                     </TableCell>
                   </TableRow>
                 ))}
