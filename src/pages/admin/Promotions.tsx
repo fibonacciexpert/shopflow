@@ -29,21 +29,46 @@ const Promotions = () => {
 
   const fetchPromotions = async () => {
     setLoading(true);
-    const { data, error } = await supabase
+    
+    // Fetch all promotions
+    const { data: promotionsData, error: promotionsError } = await supabase
       .from("promotions")
-      .select(`
-        *,
-        product_master_catalog(name),
-        product_categories(name),
-        shops(name)
-      `)
+      .select("*")
       .order("created_at", { ascending: false });
 
-    if (error) {
-      console.error("Error fetching promotions:", error);
-    } else {
-      setPromotions(data || []);
+    if (promotionsError) {
+      console.error("Error fetching promotions:", promotionsError);
+      setLoading(false);
+      return;
     }
+
+    // Fetch related data separately
+    const [productsData, categoriesData, shopsData] = await Promise.all([
+      supabase.from("product_master_catalog").select("id, name"),
+      supabase.from("product_categories").select("id, name"),
+      supabase.from("shops").select("id, name")
+    ]);
+
+    // Create lookup maps
+    const productsMap = new Map(productsData.data?.map(p => [p.id, p.name]));
+    const categoriesMap = new Map(categoriesData.data?.map(c => [c.id, c.name]));
+    const shopsMap = new Map(shopsData.data?.map(s => [s.id, s.name]));
+
+    // Enrich promotions with related names
+    const enrichedPromotions = promotionsData?.map(promo => ({
+      ...promo,
+      product_master_catalog: promo.target_type === 'product' && promo.target_id 
+        ? { name: productsMap.get(promo.target_id) || 'Unknown' }
+        : null,
+      product_categories: promo.target_type === 'category' && promo.target_id
+        ? { name: categoriesMap.get(promo.target_id) || 'Unknown' }
+        : null,
+      shops: promo.shop_id 
+        ? { name: shopsMap.get(promo.shop_id) || 'Unknown' }
+        : null
+    })) || [];
+
+    setPromotions(enrichedPromotions);
     setLoading(false);
   };
 
