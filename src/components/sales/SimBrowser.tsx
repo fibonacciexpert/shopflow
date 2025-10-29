@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ShoppingCart, X } from "lucide-react";
 import { SimCard } from "./hooks/useSaleData";
+import { PromotionBadge } from "@/components/inventory/PromotionBadge";
 
 interface SimBrowserProps {
   sims: SimCard[];
@@ -61,37 +62,56 @@ export const SimBrowser = ({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {sims.map((sim) => (
-                <TableRow key={sim.id}>
-                  <TableCell className="font-mono text-sm">{sim.barcode}</TableCell>
-                  <TableCell>{sim.item_name || "—"}</TableCell>
-                  <TableCell className="font-mono text-xs">{sim.iccid || "—"}</TableCell>
-                  <TableCell>
-                    <Badge 
-                      variant={sim.status === "in_stock" ? "default" : "secondary"}
-                    >
-                      {sim.status}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="font-bold">
-                    {isFieldAgent ? (
-                      <span className="text-green-600">FREE</span>
-                    ) : (
-                      `${currency} ${simPrice.toFixed(2)}`
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <Button
-                      size="sm"
-                      onClick={() => handleAddSim(sim)}
-                      disabled={sim.status !== "in_stock"}
-                    >
-                      <ShoppingCart className="h-4 w-4 mr-1" />
-                      Add
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
+              {sims.map((sim) => {
+                const effectivePrice = sim.has_promotion 
+                  ? (sim.promotional_price !== undefined ? sim.promotional_price : sim.selling_price) 
+                  : sim.selling_price || simPrice;
+                const displayPrice = isFieldAgent ? 0 : effectivePrice;
+
+                return (
+                  <TableRow key={sim.id}>
+                    <TableCell className="font-mono text-sm">{sim.barcode}</TableCell>
+                    <TableCell>
+                      <div>
+                        <div>{sim.item_name || "—"}</div>
+                        {sim.has_promotion && !isFieldAgent && (
+                          <PromotionBadge
+                            originalPrice={sim.original_price || sim.selling_price}
+                            promotionalPrice={sim.promotional_price}
+                            currencyCode={currency}
+                            className="mt-1"
+                          />
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell className="font-mono text-xs">{sim.iccid || "—"}</TableCell>
+                    <TableCell>
+                      <Badge 
+                        variant={sim.status === "in_stock" ? "default" : "secondary"}
+                      >
+                        {sim.status}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="font-bold">
+                      {isFieldAgent ? (
+                        <span className="text-green-600">FREE</span>
+                      ) : (
+                        `${currency} ${displayPrice.toFixed(2)}`
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button
+                        size="sm"
+                        onClick={() => onAddToCart(sim, displayPrice)}
+                        disabled={sim.status !== "in_stock"}
+                      >
+                        <ShoppingCart className="h-4 w-4 mr-1" />
+                        Add
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         </div>

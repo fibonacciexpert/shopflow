@@ -58,6 +58,7 @@ const PhoneInventoryContent = () => {
   const [loading, setLoading] = useState(true);
   const [showDistributeDialog, setShowDistributeDialog] = useState(false);
   const [showEditDialog, setShowEditDialog] = useState(false);
+  const [masterProducts, setMasterProducts] = useState<any[]>([]);
   const [editingPhone, setEditingPhone] = useState<Phone | null>(null);
   const [formData, setFormData] = useState({
     productName: "",
@@ -83,6 +84,15 @@ const PhoneInventoryContent = () => {
       const { data: shopsData } = await supabase.from("shops").select("id, name").eq("status", "active");
       if (shopsData) setShops(shopsData);
     }
+
+    // Fetch master products for phones
+    const { data: productsData } = await supabase
+      .from("product_master_catalog")
+      .select("id, name, suggested_price")
+      .eq("product_type", "phone")
+      .eq("status", "active")
+      .order("name");
+    if (productsData) setMasterProducts(productsData);
 
     let query = supabase.from("phones").select(`*, shops(name, currency_code), product_master_catalog(name, cost_price, selling_price, category_id)`);
     
@@ -252,7 +262,7 @@ const PhoneInventoryContent = () => {
         open={showDistributeDialog}
         onOpenChange={setShowDistributeDialog}
         shops={shops}
-        masterProducts={[]}
+        masterProducts={masterProducts}
         productType="phone"
         userRole={userRole}
         userShopId={userShopId}

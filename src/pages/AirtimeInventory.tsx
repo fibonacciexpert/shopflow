@@ -57,6 +57,7 @@ const AirtimeInventoryContent = () => {
   const [loading, setLoading] = useState(true);
   const [showDistributeDialog, setShowDistributeDialog] = useState(false);
   const [showEditDialog, setShowEditDialog] = useState(false);
+  const [masterProducts, setMasterProducts] = useState<any[]>([]);
   const [editingItem, setEditingItem] = useState<InventoryItem | null>(null);
   const [formData, setFormData] = useState({
     stock: 0,
@@ -82,6 +83,16 @@ const AirtimeInventoryContent = () => {
       setShops(data || []);
       setSelectedShop(userShopId);
     }
+
+    // Fetch master products for airtime
+    const { data: productsData } = await supabase
+      .from("product_master_catalog")
+      .select("id, name, suggested_price")
+      .eq("product_type", "airtime")
+      .eq("status", "active")
+      .order("name");
+    if (productsData) setMasterProducts(productsData);
+
     setLoading(false);
   };
 
@@ -212,7 +223,7 @@ const AirtimeInventoryContent = () => {
 
       <Card><CardHeader><CardTitle>Airtime Inventory</CardTitle></CardHeader><CardContent>{filteredInventory.length === 0 ? (<div className="flex flex-col items-center justify-center p-8 text-center"><Smartphone className="h-12 w-12 text-muted-foreground mb-2" /><p className="text-muted-foreground">{inventory.length === 0 ? "No airtime products enabled yet" : "No items match your search"}</p></div>) : (<Table><TableHeader><TableRow><TableHead>Product</TableHead>{(userRole === "admin" || userRole === "manager") && <TableHead>Shop</TableHead>}<TableHead>Network</TableHead><TableHead>Denomination</TableHead><TableHead>Stock Status</TableHead><TableHead className="text-right">Cost Price</TableHead><TableHead className="text-right">Selling Price</TableHead><TableHead className="text-right">Reorder</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader><TableBody>{filteredInventory.map(item => (<TableRow key={item.id}><TableCell className="font-medium">{item.item_name}</TableCell>{(userRole === "admin" || userRole === "manager") && <TableCell>{shops.find(s => s.id === item.shop_id)?.name || "-"}</TableCell>}<TableCell>{item.product_master_catalog?.network_provider || "-"}</TableCell><TableCell>{item.product_master_catalog?.denomination ? formatCurrency(item.product_master_catalog.denomination, currentShop?.currency_code) : "-"}</TableCell><TableCell><StockIndicator current={item.stock_quantity} reorderLevel={item.reorder_level} productType="inventory" /></TableCell><TableCell className="text-right">{userRole === "admin" || userRole === "manager" ? formatCurrency(item.cost_price || 0, currentShop?.currency_code) : "—"}</TableCell><TableCell className="text-right"><PriceDisplay costPrice={item.cost_price || 0} sellingPrice={item.effective_price || item.selling_price || item.unit_price} currencyCode={currentShop?.currency_code || "KES"} showProfit={false} isPromotional={item.has_promotion} originalPrice={item.selling_price || item.unit_price} showCostToAdmins={false} userRole={userRole} /></TableCell><TableCell className="text-right">{item.reorder_level}</TableCell><TableCell><ActionsMenu onEdit={() => openEditDialog(item)} onDelete={() => handleDelete(item)} permissions={{canEdit: ["admin", "manager", "shop_manager"].includes(userRole || ""), canDelete: ["admin", "manager"].includes(userRole || ""), canChangeStatus: false}} /></TableCell></TableRow>))}</TableBody></Table>)}</CardContent></Card>
 
-      <DistributeStockDialog open={showDistributeDialog} onOpenChange={setShowDistributeDialog} shops={shops} masterProducts={[]} productType="airtime" userRole={userRole} userShopId={userShopId} onSuccess={fetchInventory} />
+      <DistributeStockDialog open={showDistributeDialog} onOpenChange={setShowDistributeDialog} shops={shops} masterProducts={masterProducts} productType="airtime" userRole={userRole} userShopId={userShopId} onSuccess={fetchInventory} />
 
       <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}><DialogContent><DialogHeader><DialogTitle>Edit Airtime Inventory</DialogTitle></DialogHeader>{editingItem && (<div className="space-y-4"><div><Label>Item Name</Label><Input value={editingItem.item_name} disabled /></div><div><Label>Stock Quantity</Label><Input type="number" value={formData.stock} onChange={(e) => setFormData({ ...formData, stock: parseInt(e.target.value) || 0 })} /></div>{["admin", "manager"].includes(userRole || "") && (<div><Label>Cost Price</Label><Input type="number" step="0.01" value={formData.costPrice} onChange={(e) => setFormData({ ...formData, costPrice: parseFloat(e.target.value) || 0 })} /></div>)}<div><Label>Unit Price (Selling Price)</Label><Input type="number" step="0.01" value={formData.unitPrice} onChange={(e) => setFormData({ ...formData, unitPrice: parseFloat(e.target.value) || 0 })} /></div><div><Label>Reorder Level</Label><Input type="number" value={formData.reorderLevel} onChange={(e) => setFormData({ ...formData, reorderLevel: parseInt(e.target.value) || 0 })} /></div><div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setShowEditDialog(false)}>Cancel</Button><Button onClick={handleUpdateInventory}>Save Changes</Button></div></div>)}</DialogContent></Dialog>
     </div>

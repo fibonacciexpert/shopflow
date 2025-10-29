@@ -56,6 +56,7 @@ const SimInventoryContent = () => {
   const [loading, setLoading] = useState(true);
   const [showDistributeDialog, setShowDistributeDialog] = useState(false);
   const [showEditDialog, setShowEditDialog] = useState(false);
+  const [masterProducts, setMasterProducts] = useState<any[]>([]);
   const [editingSimCard, setEditingSimCard] = useState<SimCard | null>(null);
   const [formData, setFormData] = useState({
     productName: "",
@@ -78,6 +79,15 @@ const SimInventoryContent = () => {
       const { data: shopsData } = await supabase.from("shops").select("id, name").eq("status", "active");
       if (shopsData) setShops(shopsData);
     }
+
+    // Fetch master products for SIM cards
+    const { data: productsData } = await supabase
+      .from("product_master_catalog")
+      .select("id, name, suggested_price")
+      .eq("product_type", "sim_card")
+      .eq("status", "active")
+      .order("name");
+    if (productsData) setMasterProducts(productsData);
 
     let query = supabase.from("sim_cards").select(`*, shops(name, currency_code), product_master_catalog(name, cost_price, selling_price, category_id)`);
     
@@ -243,7 +253,7 @@ const SimInventoryContent = () => {
         open={showDistributeDialog}
         onOpenChange={setShowDistributeDialog}
         shops={shops}
-        masterProducts={[]}
+        masterProducts={masterProducts}
         productType="sim_card"
         userRole={userRole}
         userShopId={userShopId}

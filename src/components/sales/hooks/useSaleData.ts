@@ -26,6 +26,17 @@ export type SimCard = {
   allocated_to_agent?: string | null;
   allocation_id?: string | null;
   allocated_at?: string | null;
+  has_promotion?: boolean;
+  promotional_price?: number;
+  original_price?: number;
+  selling_price?: number;
+  product_master_catalog?: {
+    name?: string;
+    network_provider?: string;
+    category_id?: string | null;
+    selling_price?: number;
+    cost_price?: number;
+  } | null;
 };
 
 export type Shop = {
@@ -153,7 +164,7 @@ export const useSaleData = (
     try {
       let query = supabase
         .from("sim_cards")
-        .select("*")
+        .select("*, product_master_catalog(name, network_provider, category_id, selling_price, cost_price)")
         .eq("shop_id", selectedShopId)
         .eq("status", "in_stock");
 
@@ -166,7 +177,46 @@ export const useSaleData = (
 
       const { data, error } = await query.order("created_at", { ascending: false });
       if (error) throw error;
-      setSims(data || []);
+      
+      // Check for promotions on each SIM card
+      const simsWithPromotions = await Promise.all(
+        (data || []).map(async (sim) => {
+          if (!sim.master_product_id) return { ...sim, has_promotion: false };
+
+          const { data: hasPromo } = await supabase.rpc('has_active_promotion', {
+            p_product_id: sim.master_product_id,
+            p_shop_id: selectedShopId,
+            p_product_type: 'sim_card',
+            p_category_id: sim.product_master_catalog?.category_id || null
+          });
+
+          if (hasPromo) {
+            const { data: promoPrice } = await supabase.rpc('get_effective_price', {
+              p_product_id: sim.master_product_id,
+              p_shop_id: selectedShopId,
+              p_product_type: 'sim_card',
+              p_category_id: sim.product_master_catalog?.category_id || null,
+              p_agent_mode: agentMode
+            });
+
+            return {
+              ...sim,
+              has_promotion: true,
+              promotional_price: promoPrice !== null ? promoPrice : sim.selling_price,
+              original_price: sim.selling_price,
+              selling_price: sim.product_master_catalog?.selling_price || sim.selling_price
+            };
+          }
+
+          return { 
+            ...sim, 
+            has_promotion: false,
+            selling_price: sim.product_master_catalog?.selling_price || sim.selling_price
+          };
+        })
+      );
+      
+      setSims(simsWithPromotions);
     } catch (err) {
       console.error("fetchAvailableSims error:", err);
     }
@@ -179,13 +229,51 @@ export const useSaleData = (
     try {
       const { data, error } = await supabase
         .from("phones")
-        .select("*, product_master_catalog(name, suggested_price)")
+        .select("*, product_master_catalog(name, suggested_price, category_id, selling_price, cost_price)")
         .eq("shop_id", selectedShopId)
         .eq("status", "in_stock")
         .order("created_at", { ascending: false });
 
       if (error) throw error;
-      setPhones(data || []);
+      
+      // Check for promotions on each phone
+      const phonesWithPromotions = await Promise.all(
+        (data || []).map(async (phone) => {
+          if (!phone.master_product_id) return { ...phone, has_promotion: false };
+
+          const { data: hasPromo } = await supabase.rpc('has_active_promotion', {
+            p_product_id: phone.master_product_id,
+            p_shop_id: selectedShopId,
+            p_product_type: 'phone',
+            p_category_id: phone.product_master_catalog?.category_id || null
+          });
+
+          if (hasPromo) {
+            const { data: promoPrice } = await supabase.rpc('get_effective_price', {
+              p_product_id: phone.master_product_id,
+              p_shop_id: selectedShopId,
+              p_product_type: 'phone',
+              p_category_id: phone.product_master_catalog?.category_id || null
+            });
+
+            return {
+              ...phone,
+              has_promotion: true,
+              promotional_price: promoPrice || phone.selling_price,
+              original_price: phone.selling_price,
+              selling_price: phone.product_master_catalog?.selling_price || phone.selling_price
+            };
+          }
+
+          return { 
+            ...phone, 
+            has_promotion: false,
+            selling_price: phone.product_master_catalog?.selling_price || phone.selling_price
+          };
+        })
+      );
+
+      setPhones(phonesWithPromotions);
     } catch (err) {
       console.error("fetchAvailablePhones error:", err);
     }

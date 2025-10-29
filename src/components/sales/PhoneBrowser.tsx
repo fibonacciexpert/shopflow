@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Plus, Smartphone } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
+import { PromotionBadge } from "@/components/inventory/PromotionBadge";
 
 interface PhoneBrowserProps {
   phones: any[];
@@ -22,7 +23,9 @@ export const PhoneBrowser = ({ phones, currency, onAddToCart }: PhoneBrowserProp
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {phones.map((phone) => {
           const name = phone.product_master_catalog?.name || phone.model || "Phone";
-          const price = phone.selling_price || phone.product_master_catalog?.suggested_price || 0;
+          const price = phone.has_promotion 
+            ? (phone.promotional_price || phone.selling_price) 
+            : phone.selling_price || phone.product_master_catalog?.suggested_price || 0;
 
           return (
             <Card key={phone.id} className="p-4 hover:shadow-lg transition-shadow">
@@ -34,6 +37,14 @@ export const PhoneBrowser = ({ phones, currency, onAddToCart }: PhoneBrowserProp
                   )}
                   {phone.imei && (
                     <p className="text-xs text-muted-foreground mt-1">IMEI: {phone.imei}</p>
+                  )}
+                  {phone.has_promotion && (
+                    <PromotionBadge
+                      originalPrice={phone.original_price || phone.selling_price}
+                      promotionalPrice={phone.promotional_price}
+                      currencyCode={currency}
+                      className="mt-2"
+                    />
                   )}
                 </div>
 

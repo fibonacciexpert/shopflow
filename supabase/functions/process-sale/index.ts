@@ -214,9 +214,35 @@ serve(async (req) => {
           });
         }
 
-        // Use provided price for phones (from master catalog)
-        const price = parseFloat(item.price) || 0;
-        if (price <= 0 || price > 1000000) {
+        // Check for promotional pricing on phones
+        let effectivePrice = parseFloat(item.price) || 0;
+        let wasPromotional = false;
+
+        if (phone.master_product_id) {
+          const { data: hasPromo } = await supabase.rpc('has_active_promotion', {
+            p_product_id: phone.master_product_id,
+            p_shop_id: shop_id,
+            p_product_type: 'phone',
+            p_category_id: (phone.product_master_catalog as any)?.category_id || null
+          });
+
+          if (hasPromo) {
+            const { data: promoPrice } = await supabase.rpc('get_effective_price', {
+              p_product_id: phone.master_product_id,
+              p_shop_id: shop_id,
+              p_product_type: 'phone',
+              p_category_id: (phone.product_master_catalog as any)?.category_id || null,
+              p_agent_mode: agent_mode || 'shop'
+            });
+
+            if (promoPrice !== null && promoPrice !== undefined) {
+              effectivePrice = parseFloat(promoPrice.toString());
+              wasPromotional = true;
+            }
+          }
+        }
+
+        if (effectivePrice <= 0 || effectivePrice > 1000000) {
           return new Response(JSON.stringify({ error: 'Invalid phone price' }), {
             status: 400,
             headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -228,13 +254,15 @@ serve(async (req) => {
                           (phone.product_master_catalog as any)?.cost_price || 
                           0;
 
-        total += price;
+        total += effectivePrice;
         validatedItems.push({
           ...item,
           quantity: 1,
-          unit_price: price,
+          unit_price: effectivePrice,
+          original_price: parseFloat(item.price) || effectivePrice,
           cost_price: cost_price,
-          subtotal: price,
+          was_promotional: wasPromotional,
+          subtotal: effectivePrice,
         });
       }
       // For SIM cards
