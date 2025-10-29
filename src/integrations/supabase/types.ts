@@ -664,6 +664,7 @@ export type Database = {
           shop_id: string
           status: string | null
           total_amount: number
+          updated_at: string | null
         }
         Insert: {
           agent_id: string
@@ -675,6 +676,7 @@ export type Database = {
           shop_id: string
           status?: string | null
           total_amount: number
+          updated_at?: string | null
         }
         Update: {
           agent_id?: string
@@ -686,6 +688,7 @@ export type Database = {
           shop_id?: string
           status?: string | null
           total_amount?: number
+          updated_at?: string | null
         }
         Relationships: [
           {
