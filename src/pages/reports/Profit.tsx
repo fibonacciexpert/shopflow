@@ -62,52 +62,81 @@ const Profit = () => {
     const startDate = format(subDays(new Date(), parseInt(dateRange)), "yyyy-MM-dd");
 
     // Fetch profit data
-    let query = supabase
-      .from("sales_items")
-      .select(`
-        *,
-        sales!inner(
-          id,
-          agent_id,
-          shop_id,
-          created_at,
-          status,
-          shops(name, currency_code),
-          profiles(full_name)
-        )
-      `)
-      .eq("sales.status", "completed")
-      .gte("sales.created_at", startDate);
+    let salesQuery = supabase
+      .from("sales")
+      .select("id, agent_id, shop_id, created_at, status")
+      .eq("status", "completed")
+      .gte("created_at", startDate);
 
+    // Apply shop filter
     if (userRole === "shop_manager" && userShopId) {
-      query = query.eq("sales.shop_id", userShopId);
+      salesQuery = salesQuery.eq("shop_id", userShopId);
     } else if (selectedShop !== "all") {
-      query = query.eq("sales.shop_id", selectedShop);
+      salesQuery = salesQuery.eq("shop_id", selectedShop);
     }
 
+    // Apply agent filter
     if (selectedAgent !== "all") {
-      query = query.eq("sales.agent_id", selectedAgent);
+      salesQuery = salesQuery.eq("agent_id", selectedAgent);
     }
 
-    const { data, error } = await query.order("sales(created_at)", { ascending: false });
+    const { data: salesData, error: salesError } = await salesQuery;
 
-    if (!error && data) {
-      const formattedData = data.map((item: any) => ({
+    if (salesError || !salesData) {
+      console.error("Error fetching sales:", salesError);
+      setLoading(false);
+      return;
+    }
+
+    // Get sale IDs
+    const saleIds = salesData.map(s => s.id);
+
+    if (saleIds.length === 0) {
+      setProfitData([]);
+      setLoading(false);
+      return;
+    }
+
+    // Fetch sales items for these sales
+    const { data: itemsData } = await supabase
+      .from("sales_items")
+      .select("*")
+      .in("sale_id", saleIds);
+
+    // Fetch related data in parallel
+    const [shopsData, profilesData] = await Promise.all([
+      supabase.from("shops").select("id, name, currency_code"),
+      supabase.from("profiles").select("id, full_name")
+    ]);
+
+    // Create lookup maps
+    const salesMap = new Map(salesData.map(s => [s.id, s]));
+    const shopsMap = new Map(shopsData.data?.map(s => [s.id, s]));
+    const profilesMap = new Map(profilesData.data?.map(p => [p.id, p]));
+
+    // Merge data
+    const formattedData = (itemsData || []).map((item: any) => {
+      const sale = salesMap.get(item.sale_id);
+      const shop = shopsMap.get(sale?.shop_id);
+      const agent = profilesMap.get(sale?.agent_id);
+      
+      return {
         sale_id: item.sale_id,
         item_name: item.item_name,
         quantity: item.quantity,
         unit_price: item.unit_price,
         cost_price: item.cost_price || 0,
-        created_at: item.sales.created_at,
-        agent_name: item.sales.profiles?.full_name || "Unknown",
-        shop_name: item.sales.shops?.name || "Unknown",
-        shop_id: item.sales.shop_id,
-        agent_id: item.sales.agent_id,
-        status: item.sales.status,
-        currency_code: item.sales.shops?.currency_code || "KES",
-      }));
-      setProfitData(formattedData);
-    }
+        created_at: sale?.created_at || "",
+        agent_name: agent?.full_name || "Unknown",
+        shop_name: shop?.name || "Unknown",
+        shop_id: sale?.shop_id || "",
+        agent_id: sale?.agent_id || "",
+        status: sale?.status || "",
+        currency_code: shop?.currency_code || "KES",
+      };
+    });
+
+    setProfitData(formattedData);
 
     setLoading(false);
   };
