@@ -2,7 +2,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatCurrency } from "@/lib/utils";
-import { MoreVertical, XCircle, Tag } from "lucide-react";
+import { MoreVertical, XCircle, Tag, Eye } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,12 +16,18 @@ interface Sale {
   payment_method: string;
   status: string;
   created_at: string;
+  agent_id?: string;
+  shop_id?: string;
+  notes?: string;
   agent_profile?: { full_name: string };
-  shop?: { name: string };
+  shop?: { name: string; currency_code?: string };
   items?: Array<{
     item_name: string;
     quantity: number;
+    unit_price?: number;
+    subtotal?: number;
     was_promotional?: boolean;
+    original_price?: number;
   }>;
 }
 
@@ -30,9 +36,10 @@ interface SalesTableProps {
   currencyCode: string;
   canDeleteSale: (sale: Sale) => boolean;
   onDeleteSale: (sale: Sale) => void;
+  onViewDetails: (sale: Sale) => void;
 }
 
-export function SalesTable({ sales, currencyCode, canDeleteSale, onDeleteSale }: SalesTableProps) {
+export function SalesTable({ sales, currencyCode, canDeleteSale, onDeleteSale, onViewDetails }: SalesTableProps) {
   const getStatusColor = (status: string) => {
     switch (status) {
       case "completed":
@@ -103,14 +110,18 @@ export function SalesTable({ sales, currencyCode, canDeleteSale, onDeleteSale }:
                 <Badge className={getStatusColor(sale.status)}>{sale.status}</Badge>
               </TableCell>
               <TableCell className="text-right">
-                {canDeleteSale(sale) && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon">
-                        <MoreVertical className="h-4 w-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="icon">
+                      <MoreVertical className="h-4 w-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={() => onViewDetails(sale)}>
+                      <Eye className="mr-2 h-4 w-4" />
+                      View Details
+                    </DropdownMenuItem>
+                    {canDeleteSale(sale) && (
                       <DropdownMenuItem
                         className="text-destructive focus:text-destructive"
                         onClick={() => onDeleteSale(sale)}
@@ -118,9 +129,9 @@ export function SalesTable({ sales, currencyCode, canDeleteSale, onDeleteSale }:
                         <XCircle className="mr-2 h-4 w-4" />
                         Reverse Sale
                       </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                )}
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </TableCell>
             </TableRow>
           ))}

@@ -44,6 +44,8 @@ const AuditLogs = () => {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
+  const [page, setPage] = useState(0);
+  const itemsPerPage = 50;
 
   useEffect(() => {
     fetchAuditLogs();
@@ -115,7 +117,11 @@ const AuditLogs = () => {
     }
 
     setFilteredLogs(filtered);
+    setPage(0);
   };
+
+  const paginatedLogs = filteredLogs.slice(page * itemsPerPage, (page + 1) * itemsPerPage);
+  const totalPages = Math.ceil(filteredLogs.length / itemsPerPage);
 
   const getActionBadge = (action: string) => {
     const variants: { [key: string]: "default" | "secondary" | "destructive" } = {
@@ -226,7 +232,7 @@ const AuditLogs = () => {
               Clear Filters
             </Button>
             <span className="text-sm text-muted-foreground self-center">
-              Showing {filteredLogs.length} of {logs.length} logs
+              Showing {page * itemsPerPage + 1}-{Math.min((page + 1) * itemsPerPage, filteredLogs.length)} of {filteredLogs.length} logs
             </span>
           </div>
         </CardContent>
@@ -257,7 +263,7 @@ const AuditLogs = () => {
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredLogs.map((log) => (
+                paginatedLogs.map((log) => (
                   <TableRow key={log.id}>
                     <TableCell className="font-medium">{log.table_name}</TableCell>
                     <TableCell>{getActionBadge(log.action)}</TableCell>
@@ -307,6 +313,27 @@ const AuditLogs = () => {
               )}
             </TableBody>
           </Table>
+          <div className="flex items-center justify-between px-4 py-4 border-t">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPage(p => Math.max(0, p - 1))}
+              disabled={page === 0}
+            >
+              Previous
+            </Button>
+            <span className="text-sm text-muted-foreground">
+              Page {page + 1} of {totalPages}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
+              disabled={page >= totalPages - 1}
+            >
+              Next
+            </Button>
+          </div>
         </CardContent>
       </Card>
     </div>

@@ -7,7 +7,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowRightLeft, CheckCircle, XCircle, Clock } from "lucide-react";
+import { ArrowRightLeft, CheckCircle, XCircle, Clock, MoreVertical } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Table,
   TableBody,
@@ -169,6 +175,18 @@ const Transfers = () => {
         setLoading(false);
         return;
       }
+
+      // SECURITY: Prevent self-transfer
+      if (selectedUser === user?.id) {
+        toast({
+          title: "Error",
+          description: "You cannot create a transfer request for yourself",
+          variant: "destructive",
+        });
+        setLoading(false);
+        return;
+      }
+
       const selectedUserData = users.find(u => u.id === selectedUser);
       transferData.transfer_type = "user_transfer";
       transferData.user_id = selectedUser;
@@ -214,14 +232,25 @@ const Transfers = () => {
     setLoading(false);
   };
 
-  const handleTransferAction = async (transferId: string, action: "approved" | "rejected") => {
+  const handleTransferAction = async (transferId: string, action: "approved" | "rejected" | "pending") => {
     setLoading(true);
 
     const transfer = transfers.find(t => t.id === transferId);
+
+    // SECURITY: Prevent self-approval
+    if (action === "approved" && transfer?.requested_by === user?.id) {
+      toast({
+        title: "Error",
+        description: "You cannot approve your own transfer request",
+        variant: "destructive",
+      });
+      setLoading(false);
+      return;
+    }
     
     const updateData: any = {
       status: action,
-      approved_by: user?.id,
+      approved_by: action === "pending" ? null : user?.id,
     };
 
     const { error: transferError } = await supabase
@@ -240,6 +269,7 @@ const Transfers = () => {
     }
 
     // If approved and it's a user/shop transfer, update the user's shop_id
+    // If status changed to pending (unreject), don't update shop
     if (action === "approved" && transfer?.user_id && transfer.to_shop_id) {
       const { error: profileError } = await supabase
         .from("profiles")
@@ -439,6 +469,23 @@ const Transfers = () => {
                               Reject
                             </Button>
                           </div>
+                        )}
+                        {transfer.status === "rejected" && (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="sm">
+                                <MoreVertical className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem
+                                onClick={() => handleTransferAction(transfer.id, "pending")}
+                                disabled={loading}
+                              >
+                                Unreject Transfer
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         )}
                       </TableCell>
                     )}

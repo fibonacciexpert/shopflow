@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
 import { SalesFilters } from "@/components/sales/SalesFilters";
 import { SalesTable } from "@/components/sales/SalesTable";
+import { SaleDetailsDialog } from "@/components/sales/SaleDetailsDialog";
 import { DeleteSaleDialog } from "@/components/sales/DeleteSaleDialog";
 
 interface Sale {
@@ -14,17 +15,23 @@ interface Sale {
   payment_method: string;
   status: string;
   created_at: string;
-  agent_id: string;
-  shop_id: string;
+  agent_id?: string;
+  shop_id?: string;
+  notes?: string;
   agent_profile?: {
     full_name: string;
   };
   shop?: {
     name: string;
+    currency_code?: string;
   };
   items?: Array<{
     item_name: string;
     quantity: number;
+    unit_price?: number;
+    subtotal?: number;
+    was_promotional?: boolean;
+    original_price?: number;
   }>;
 }
 
@@ -36,6 +43,8 @@ const Sales = () => {
   const [loading, setLoading] = useState(true);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deletingSale, setDeletingSale] = useState<Sale | null>(null);
+  const [detailsDialogOpen, setDetailsDialogOpen] = useState(false);
+  const [selectedSale, setSelectedSale] = useState<Sale | null>(null);
 
   useEffect(() => {
     if (user) {
@@ -69,14 +78,21 @@ const Sales = () => {
         const [{ data: profilesData }, { data: shopsData }, { data: itemsData }] = await Promise.all([
           supabase.from("profiles").select("id, full_name").in("id", agentIds),
           supabase.from("shops").select("id, name, currency_code").in("id", shopIds),
-          supabase.from("sales_items").select("sale_id, item_name, quantity, was_promotional").in("sale_id", saleIds),
+          supabase.from("sales_items").select("sale_id, item_name, quantity, unit_price, subtotal, was_promotional, original_price").in("sale_id", saleIds),
         ]);
 
         const profilesMap = new Map(profilesData?.map(p => [p.id, p]) || []);
         const shopsMap = new Map(shopsData?.map(s => [s.id, s]) || []);
         
         // Group items by sale_id
-        const itemsMap = new Map<string, Array<{item_name: string, quantity: number, was_promotional?: boolean}>>();
+        const itemsMap = new Map<string, Array<{
+          item_name: string;
+          quantity: number;
+          unit_price?: number;
+          subtotal?: number;
+          was_promotional?: boolean;
+          original_price?: number;
+        }>>();
         itemsData?.forEach(item => {
           if (!itemsMap.has(item.sale_id)) {
             itemsMap.set(item.sale_id, []);
@@ -84,7 +100,10 @@ const Sales = () => {
           itemsMap.get(item.sale_id)!.push({
             item_name: item.item_name,
             quantity: item.quantity,
+            unit_price: item.unit_price,
+            subtotal: item.subtotal,
             was_promotional: item.was_promotional,
+            original_price: item.original_price,
           });
         });
 
@@ -153,11 +172,15 @@ const Sales = () => {
             </div>
           ) : (
             <SalesTable
-              sales={sales}
-              currencyCode={currencyCode}
-              canDeleteSale={canDeleteSale}
-              onDeleteSale={handleDeleteSale}
-            />
+                  sales={sales}
+                  currencyCode={currencyCode}
+                  canDeleteSale={canDeleteSale}
+                  onDeleteSale={handleDeleteSale}
+                  onViewDetails={(sale) => {
+                    setSelectedSale(sale);
+                    setDetailsDialogOpen(true);
+                  }}
+                />
           )}
         </CardContent>
       </Card>
@@ -167,6 +190,13 @@ const Sales = () => {
         open={deleteDialogOpen}
         onOpenChange={setDeleteDialogOpen}
         onSuccess={fetchSales}
+      />
+
+      <SaleDetailsDialog
+        open={detailsDialogOpen}
+        onOpenChange={setDetailsDialogOpen}
+        sale={selectedSale}
+        currencyCode={currencyCode}
       />
     </div>
   );

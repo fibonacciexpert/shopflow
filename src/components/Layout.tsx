@@ -2,6 +2,7 @@ import { ReactNode } from "react";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import AppSidebar from "./AppSidebar";
 import BottomNav from "./BottomNav";
+import MobileNav from "./MobileNav";
 import { useAuth } from "@/hooks/useAuth";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,7 @@ interface LayoutProps {
 }
 
 const Layout = ({ children }: LayoutProps) => {
-  const { user, signOut } = useAuth();
+  const { user, userRole, signOut } = useAuth();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
@@ -43,7 +44,10 @@ const Layout = ({ children }: LayoutProps) => {
           {/* Mobile header */}
           {user && (
             <header className="sticky top-0 z-10 flex md:hidden h-14 items-center justify-between border-b bg-background px-4">
-              <h1 className="text-lg font-semibold">ShopFlow</h1>
+              <div className="flex items-center gap-2">
+                {userRole && ["admin", "manager", "shop_manager"].includes(userRole) && <MobileNav />}
+                <h1 className="text-lg font-semibold">ShopFlow</h1>
+              </div>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="icon" className="h-9 w-9">

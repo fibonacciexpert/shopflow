@@ -47,6 +47,8 @@ const ActivityMonitor = () => {
   const [loginHistory, setLoginHistory] = useState<LoginHistory[]>([]);
   const [salesPerformance, setSalesPerformance] = useState<SalesPerformance[]>([]);
   const [inventoryChanges, setInventoryChanges] = useState<InventoryChange[]>([]);
+  const [inventoryPage, setInventoryPage] = useState(0);
+  const itemsPerPage = 50;
 
   useEffect(() => {
     fetchLoginHistory();
@@ -151,8 +153,14 @@ const ActivityMonitor = () => {
       UPDATE: "secondary",
       DELETE: "destructive",
     };
-    return <Badge variant={variants[action] || "outline"}>{action}</Badge>;
+  return <Badge variant={variants[action] || "outline"}>{action}</Badge>;
   };
+
+  const paginatedInventoryChanges = inventoryChanges.slice(
+    inventoryPage * itemsPerPage,
+    (inventoryPage + 1) * itemsPerPage
+  );
+  const totalInventoryPages = Math.ceil(inventoryChanges.length / itemsPerPage);
 
   return (
     <div className="space-y-6">
@@ -244,7 +252,7 @@ const ActivityMonitor = () => {
                       </TableCell>
                     </TableRow>
                   ) : (
-                    inventoryChanges.map((change) => (
+                    paginatedInventoryChanges.map((change) => (
                       <TableRow key={change.id}>
                         <TableCell>{getActionBadge(change.action)}</TableCell>
                         <TableCell>{change.user?.full_name || "System"}</TableCell>

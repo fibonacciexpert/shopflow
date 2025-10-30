@@ -5,11 +5,28 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Search, MapPin } from "lucide-react";
+import { Plus, Search, MapPin, MoreVertical, Edit, Trash2, Eye } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { EditShopDialog } from "@/components/shops/EditShopDialog";
 
 interface Shop {
   id: string;
@@ -26,6 +43,9 @@ const Shops = () => {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [selectedShop, setSelectedShop] = useState<Shop | null>(null);
   const [newShop, setNewShop] = useState({
     name: "",
     location: "",
@@ -60,6 +80,21 @@ const Shops = () => {
       toast({ title: "Success", description: "Shop created successfully" });
       setDialogOpen(false);
       setNewShop({ name: "", location: "", currency_code: "KES", country_code: "KE", category: "" });
+      fetchShops();
+    }
+  };
+
+  const handleDeleteShop = async () => {
+    if (!selectedShop) return;
+
+    const { error } = await supabase.from("shops").delete().eq("id", selectedShop.id);
+
+    if (error) {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    } else {
+      toast({ title: "Success", description: "Shop deleted successfully" });
+      setDeleteDialogOpen(false);
+      setSelectedShop(null);
       fetchShops();
     }
   };
@@ -177,6 +212,7 @@ const Shops = () => {
                   <TableHead>Currency</TableHead>
                   <TableHead>Category</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -198,6 +234,34 @@ const Shops = () => {
                         {shop.status}
                       </Badge>
                     </TableCell>
+                    <TableCell className="text-right">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon">
+                            <MoreVertical className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => {
+                            setSelectedShop(shop);
+                            setEditDialogOpen(true);
+                          }}>
+                            <Edit className="mr-2 h-4 w-4" />
+                            Edit Shop
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            className="text-destructive focus:text-destructive"
+                            onClick={() => {
+                              setSelectedShop(shop);
+                              setDeleteDialogOpen(true);
+                            }}
+                          >
+                            <Trash2 className="mr-2 h-4 w-4" />
+                            Delete Shop
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -205,6 +269,31 @@ const Shops = () => {
           )}
         </CardContent>
       </Card>
+
+      <EditShopDialog
+        open={editDialogOpen}
+        onOpenChange={setEditDialogOpen}
+        shop={selectedShop}
+        onSuccess={fetchShops}
+      />
+
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Shop</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete "{selectedShop?.name}"? This action cannot be undone.
+              All associated data (inventory, sales, users) will be affected.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDeleteShop} className="bg-destructive text-destructive-foreground">
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };
