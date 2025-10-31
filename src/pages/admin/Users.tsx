@@ -141,7 +141,7 @@ const Users = () => {
     try {
       let query = supabase
         .from("profiles")
-        .select("id, full_name, phone, shop_id, status");
+        .select("id, full_name, phone, shop_id, status, email");
 
       if (userRole === "shop_manager" && userShopId) {
         query = query.eq("shop_id", userShopId);
@@ -174,18 +174,7 @@ const Users = () => {
 
       const roleMap = new Map(rolesData?.map(r => [r.user_id, r.role]) || []);
 
-      // Fetch emails for all users
-      const emailPromises = userIds.map(async (userId) => {
-        const { data } = await supabase.functions.invoke('get-user-email', {
-          body: { user_id: userId }
-        });
-        return { userId, email: data?.email || "—" };
-      });
-
-      const emailResults = await Promise.all(emailPromises);
-      const emailMap = new Map(emailResults.map(e => [e.userId, e.email]));
-
-      // Build users array
+      // Build users array - email now comes directly from profiles
       const formattedUsers: User[] = profiles.map((profile: any) => ({
         id: profile.id,
         full_name: profile.full_name,
@@ -194,7 +183,7 @@ const Users = () => {
         status: profile.status,
         role: roleMap.get(profile.id) || "agent",
         shop_name: shopMap.get(profile.shop_id) || "—",
-        email: emailMap.get(profile.id) || "—",
+        email: profile.email || "—",
       }));
 
       setUsers(formattedUsers);
@@ -221,28 +210,10 @@ const Users = () => {
     }
   };
 
-  const openEditDialog = async (user: User) => {
-    // Fetch user email from edge function
-    try {
-      const { data, error } = await supabase.functions.invoke('get-user-email', {
-        body: { user_id: user.id },
-      });
-
-      if (error || !data?.success) {
-        console.error('Failed to fetch email:', error);
-        toast({ title: "Warning", description: "Could not load email", variant: "destructive" });
-      }
-
-      setEditingUser({
-        ...user,
-        email: data?.email || "",
-      });
-      setEditDialogOpen(true);
-    } catch (error) {
-      console.error('Error fetching email:', error);
-      setEditingUser(user);
-      setEditDialogOpen(true);
-    }
+  const openEditDialog = (user: User) => {
+    // Email is now available directly from the user object (fetched from profiles table)
+    setEditingUser(user);
+    setEditDialogOpen(true);
   };
 
 

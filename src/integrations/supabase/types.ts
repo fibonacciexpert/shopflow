@@ -541,6 +541,7 @@ export type Database = {
         Row: {
           agent_mode: string | null
           created_at: string | null
+          email: string | null
           full_name: string
           id: string
           phone: string | null
@@ -551,6 +552,7 @@ export type Database = {
         Insert: {
           agent_mode?: string | null
           created_at?: string | null
+          email?: string | null
           full_name: string
           id: string
           phone?: string | null
@@ -561,6 +563,7 @@ export type Database = {
         Update: {
           agent_mode?: string | null
           created_at?: string | null
+          email?: string | null
           full_name?: string
           id?: string
           phone?: string | null
