@@ -59,7 +59,7 @@ const Profit = () => {
     setAgents(agentsData || []);
 
     // Calculate date range
-    const startDate = format(subDays(new Date(), parseInt(dateRange)), "yyyy-MM-dd");
+    const startDate = format(subDays(new Date(), parseInt(dateRange)), "yyyy-MM-dd") + "T00:00:00.000Z";
 
     // Fetch profit data
     let salesQuery = supabase
@@ -137,6 +137,13 @@ const Profit = () => {
     });
 
     setProfitData(formattedData);
+    
+    // Debug logging
+    console.log("Profit Data fetched:", formattedData.length, "items");
+    console.log("Date range:", startDate, "to now");
+    if (formattedData.length > 0) {
+      console.log("Sample item:", formattedData[0]);
+    }
 
     setLoading(false);
   };
