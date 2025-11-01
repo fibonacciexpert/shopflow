@@ -269,7 +269,6 @@ const Transfers = () => {
     }
 
     // If approved and it's a user/shop transfer, update the user's shop_id
-    // If status changed to pending (unreject), don't update shop
     if (action === "approved" && transfer?.user_id && transfer.to_shop_id) {
       const { error: profileError } = await supabase
         .from("profiles")
@@ -283,13 +282,27 @@ const Transfers = () => {
           variant: "destructive",
         });
       }
+    }
 
-      // Audit log will be created automatically by database trigger
+    // If unapproving (changing from approved to pending), revert the shop_id
+    if (action === "pending" && transfer?.status === "approved" && transfer?.user_id && transfer.from_shop_id) {
+      const { error: revertError } = await supabase
+        .from("profiles")
+        .update({ shop_id: transfer.from_shop_id })
+        .eq("id", transfer.user_id);
+
+      if (revertError) {
+        toast({
+          title: "Warning",
+          description: "Transfer unapproved but profile revert failed: " + revertError.message,
+          variant: "destructive",
+        });
+      }
     }
 
     toast({
       title: "Success",
-      description: `Transfer ${action} successfully`,
+      description: `Transfer ${action === "pending" ? (transfer?.status === "approved" ? "unapproved" : "unrejected") : action} successfully`,
     });
 
     fetchTransfers();
@@ -469,6 +482,23 @@ const Transfers = () => {
                               Reject
                             </Button>
                           </div>
+                        )}
+                        {transfer.status === "approved" && (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="sm">
+                                <MoreVertical className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem
+                                onClick={() => handleTransferAction(transfer.id, "pending")}
+                                disabled={loading}
+                              >
+                                Unapprove Transfer
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         )}
                         {transfer.status === "rejected" && (
                           <DropdownMenu>

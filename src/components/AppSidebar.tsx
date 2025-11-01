@@ -43,7 +43,9 @@ const AppSidebar = () => {
   
   const isActive = (path: string) => location.pathname === path;
   const getNavCls = ({ isActive }: { isActive: boolean }) =>
-    isActive ? "bg-sidebar-accent text-sidebar-accent-foreground" : "hover:bg-sidebar-accent/50";
+    isActive 
+      ? "bg-sidebar-accent text-sidebar-accent-foreground" 
+      : "hover:bg-sidebar-accent/50";
 
   // Define menu items based on role
   const menuItems = [
