@@ -37,7 +37,7 @@ const Dashboard = () => {
     let query = supabase.from("sales").select("total_amount, created_at, shop_id, sales_items(quantity)").eq("status", "completed");
     
     if (userRole === "agent") query = query.eq("agent_id", user?.id);
-    else if (userShopId) query = query.eq("shop_id", userShopId);
+    else if (userRole !== "admin" && userShopId) query = query.eq("shop_id", userShopId);
 
     const { data } = await query;
     const todaySalesData = data?.filter(s => s.created_at.startsWith(today)) || [];
