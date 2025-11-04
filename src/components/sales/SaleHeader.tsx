@@ -72,18 +72,16 @@ export const SaleHeader = ({
       </div>
 
       {/* Sale Mode Tabs */}
-      {!isFieldAgent && (
-        <div className="border-t px-4 py-2">
-          <Tabs value={saleMode} onValueChange={(v) => onModeChange(v as SaleMode)}>
-            <TabsList className="grid w-full grid-cols-4">
-              <TabsTrigger value="accessory">Accessories</TabsTrigger>
-              <TabsTrigger value="phone">Phones</TabsTrigger>
-              <TabsTrigger value="sim">SIM Cards</TabsTrigger>
-              <TabsTrigger value="airtime">Airtime</TabsTrigger>
-            </TabsList>
-          </Tabs>
-        </div>
-      )}
+      <div className="border-t px-4 py-2">
+        <Tabs value={saleMode} onValueChange={(v) => onModeChange(v as SaleMode)}>
+          <TabsList className={`grid w-full ${isFieldAgent ? 'grid-cols-2' : 'grid-cols-4'}`}>
+            {!isFieldAgent && <TabsTrigger value="accessory">Accessories</TabsTrigger>}
+            {!isFieldAgent && <TabsTrigger value="phone">Phones</TabsTrigger>}
+            <TabsTrigger value="sim">SIM Cards</TabsTrigger>
+            <TabsTrigger value="airtime">Airtime</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </div>
     </div>
   );
 };
