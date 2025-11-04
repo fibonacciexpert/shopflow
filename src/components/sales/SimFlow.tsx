@@ -85,7 +85,6 @@ export const SimFlow = ({
       {/* Scanner */}
       {showScanner && (
         <BarcodeScanner
-          key={scannerKey}
           onScan={onBarcodeScanned}
           onClose={onCloseScanner}
         />
@@ -107,9 +106,9 @@ export const SimFlow = ({
               Open Scanner
             </Button>
             
-            {!isFieldAgent && availableSims.length > 0 && (
+            {availableSims.length > 0 && (
               <Button variant="outline" onClick={onShowSimBrowser}>
-                Browse SIM Cards ({availableSims.length})
+                {isFieldAgent ? "Browse Allocated SIMs" : "Browse SIM Cards"} ({availableSims.length})
               </Button>
             )}
           </div>

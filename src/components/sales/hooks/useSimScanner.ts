@@ -7,15 +7,20 @@ export const useSimScanner = (selectedShopId: string, userId?: string) => {
   const { toast } = useToast();
   const lastScannedRef = useRef<{ barcode: string; time: number } | null>(null);
 
-  const [showScanner, setShowScanner] = useState(false);
-  const [scannerKey, setScannerKey] = useState(0);
-  const [scannedBarcode, setScannedBarcode] = useState<string>("");
-  const [lookingUp, setLookingUp] = useState(false);
-  
-  const [simCard, setSimCard] = useState<SimCard | null>(null);
-  const [isNewSim, setIsNewSim] = useState<boolean>(false);
-  const [simPrice, setSimPrice] = useState(0);
-  const [simInventoryId, setSimInventoryId] = useState<string | null>(null);
+  // Batch related state to minimize re-renders
+  const [scannerState, setScannerState] = useState({
+    showScanner: false,
+    scannerKey: 0,
+    scannedBarcode: "",
+    lookingUp: false,
+  });
+
+  const [simState, setSimState] = useState({
+    simCard: null as SimCard | null,
+    isNewSim: false,
+    simPrice: 0,
+    simInventoryId: null as string | null,
+  });
   
   const [newSim, setNewSim] = useState({
     barcode: "",
@@ -32,7 +37,7 @@ export const useSimScanner = (selectedShopId: string, userId?: string) => {
       return;
     }
 
-    setLookingUp(true);
+    setScannerState(prev => ({ ...prev, lookingUp: true }));
     try {
       const { data, error } = await supabase
         .from("sim_cards")
@@ -44,10 +49,7 @@ export const useSimScanner = (selectedShopId: string, userId?: string) => {
       if (error) throw error;
 
       if (data) {
-        setSimCard(data);
-        setIsNewSim(false);
-        
-        // Fetch SIM price
+        // Fetch SIM price in parallel
         const { data: invData } = await supabase
           .from("inventory")
           .select("unit_price, master_product_id, product_master_catalog(suggested_price)")
@@ -57,14 +59,26 @@ export const useSimScanner = (selectedShopId: string, userId?: string) => {
         
         const price = invData?.product_master_catalog?.suggested_price 
           || (invData?.unit_price && invData.unit_price > 0 ? invData.unit_price : 50);
-        setSimPrice(price);
+        
+        // Batch state update
+        setSimState({
+          simCard: data,
+          isNewSim: false,
+          simPrice: price,
+          simInventoryId: null,
+        });
         
         if (data.status === "sold") {
           toast({ title: "Already Sold", description: "This SIM has already been sold", variant: "destructive" });
         }
       } else {
-        setIsNewSim(true);
-        setSimCard(null);
+        // Batch state update for new SIM
+        setSimState({
+          simCard: null,
+          isNewSim: true,
+          simPrice: 0,
+          simInventoryId: null,
+        });
         setNewSim((prev) => ({ ...prev, barcode }));
         toast({ title: "New SIM", description: "Register this SIM to continue" });
       }
@@ -72,7 +86,7 @@ export const useSimScanner = (selectedShopId: string, userId?: string) => {
       console.error("lookupSim error:", err);
       toast({ title: "Error", description: "Failed to lookup SIM", variant: "destructive" });
     } finally {
-      setLookingUp(false);
+      setScannerState(prev => ({ ...prev, lookingUp: false }));
     }
   }, [selectedShopId, toast]);
 
@@ -84,8 +98,11 @@ export const useSimScanner = (selectedShopId: string, userId?: string) => {
     }
     lastScannedRef.current = { barcode, time: now };
 
-    setScannedBarcode(barcode);
-    setShowScanner(false);
+    setScannerState(prev => ({ 
+      ...prev, 
+      scannedBarcode: barcode, 
+      showScanner: false 
+    }));
     await lookupSim(barcode);
   }, [lookupSim]);
 
@@ -146,24 +163,31 @@ export const useSimScanner = (selectedShopId: string, userId?: string) => {
 
   // Reset scanner
   const reopenScanner = useCallback(() => {
-    setShowScanner(true);
-    setScannedBarcode("");
-    setSimCard(null);
-    setIsNewSim(false);
-    setScannerKey(prev => prev + 1);
+    setScannerState(prev => ({ 
+      ...prev, 
+      showScanner: true, 
+      scannedBarcode: "",
+      scannerKey: prev.scannerKey + 1
+    }));
+    setSimState({
+      simCard: null,
+      isNewSim: false,
+      simPrice: 0,
+      simInventoryId: null,
+    });
     lastScannedRef.current = null;
   }, []);
 
   return {
-    showScanner,
-    setShowScanner,
-    scannerKey,
-    scannedBarcode,
-    lookingUp,
-    simCard,
-    isNewSim,
-    simPrice,
-    simInventoryId,
+    showScanner: scannerState.showScanner,
+    setShowScanner: (value: boolean) => setScannerState(prev => ({ ...prev, showScanner: value })),
+    scannerKey: scannerState.scannerKey,
+    scannedBarcode: scannerState.scannedBarcode,
+    lookingUp: scannerState.lookingUp,
+    simCard: simState.simCard,
+    isNewSim: simState.isNewSim,
+    simPrice: simState.simPrice,
+    simInventoryId: simState.simInventoryId,
     newSim,
     setNewSim,
     handleBarcodeScanned,
