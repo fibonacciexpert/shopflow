@@ -168,25 +168,32 @@ export const useSaleData = (
     if (!selectedShopId) return;
     
     try {
-      let query = supabase
+      // Get all in-stock SIMs for the shop
+      const { data, error } = await supabase
         .from("sim_cards")
         .select("*, product_master_catalog(name, network_provider, category_id, selling_price, cost_price)")
         .eq("shop_id", selectedShopId)
-        .eq("status", "in_stock");
+        .eq("status", "in_stock")
+        .order("created_at", { ascending: false });
 
-      // Field agents: only show allocated SIMs
-      if (agentMode === 'field') {
-        query = query
-          .eq("allocated_to_agent", userId)
-          .not("allocation_id", "is", null);
-      }
-
-      const { data, error } = await query.order("created_at", { ascending: false });
       if (error) throw error;
+      
+      // Field agents: filter by allocated SIM item names
+      let filteredSims = data || [];
+      if (agentMode === 'field') {
+        const allocatedSimNames = agentAllocationsRef.current
+          .filter(a => a.product_type === 'sim_card' && a.quantity_remaining > 0)
+          .map(a => a.item_name?.toLowerCase())
+          .filter(Boolean);
+        
+        filteredSims = filteredSims.filter(sim => 
+          allocatedSimNames.includes(sim.item_name?.toLowerCase())
+        );
+      }
       
       // Check for promotions on each SIM card
       const simsWithPromotions = await Promise.all(
-        (data || []).map(async (sim) => {
+        filteredSims.map(async (sim) => {
           if (!sim.master_product_id) return { ...sim, has_promotion: false };
 
           const { data: hasPromo } = await supabase.rpc('has_active_promotion', {
