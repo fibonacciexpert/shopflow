@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 
@@ -65,16 +65,22 @@ export const useSaleData = (
   const [shopCurrency, setShopCurrency] = useState<string>("KES");
   const [agentAllocations, setAgentAllocations] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  
+  // Use ref to store allocations without causing re-renders
+  const agentAllocationsRef = useRef<any[]>([]);
 
   // Fetch agent allocations for field mode
   const fetchAgentAllocations = useCallback(async () => {
-    if (!userId || agentMode !== 'field') return;
+    if (!userId || agentMode !== 'field') return [];
     
     const { data } = await supabase.rpc('get_agent_allocated_items', { 
       p_agent_id: userId 
     });
     
-    if (data) setAgentAllocations(data);
+    const allocations = data || [];
+    agentAllocationsRef.current = allocations;
+    setAgentAllocations(allocations);
+    return allocations;
   }, [userId, agentMode]);
 
   // Fetch shop details and currency
@@ -107,7 +113,7 @@ export const useSaleData = (
 
       // Field agents: only show allocated airtime
       if (agentMode === 'field') {
-        const allocatedInventoryIds = agentAllocations
+        const allocatedInventoryIds = agentAllocationsRef.current
           .filter(a => a.product_type === 'airtime' && a.quantity_remaining > 0)
           .map(a => a.inventory_id);
         
@@ -155,7 +161,7 @@ export const useSaleData = (
       console.error("fetchInventory error:", err);
       toast({ title: "Error", description: "Failed to load inventory", variant: "destructive" });
     }
-  }, [selectedShopId, agentMode, agentAllocations, toast]);
+  }, [selectedShopId, agentMode, toast]);
 
   // Fetch available SIMs
   const fetchAvailableSims = useCallback(async () => {
@@ -315,9 +321,10 @@ export const useSaleData = (
   const fetchAll = useCallback(async () => {
     setLoading(true);
     try {
+      // Fetch allocations first, then everything else
+      await fetchAgentAllocations();
       await Promise.allSettled([
         fetchShopDetails(),
-        fetchAgentAllocations(),
         fetchInventory(),
         fetchAvailableSims(),
         fetchAvailablePhones(),
