@@ -32,6 +32,11 @@ export const PhoneBrowser = ({ phones, currency, onAddToCart }: PhoneBrowserProp
               <div className="space-y-3">
                 <div>
                   <h3 className="font-semibold">{name}</h3>
+                  {phone.product_master_catalog?.description && (
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {phone.product_master_catalog.description}
+                    </p>
+                  )}
                   {phone.model && (
                     <p className="text-sm text-muted-foreground">{phone.model}</p>
                   )}

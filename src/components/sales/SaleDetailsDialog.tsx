@@ -110,23 +110,30 @@ export function SaleDetailsDialog({
                   {sale.items?.map((item, idx) => (
                     <TableRow key={idx}>
                       <TableCell>
-                        <div className="flex items-center gap-2">
-                          <span>{item.item_name}</span>
-                          {item.was_promotional && (
-                            <Badge
-                              variant="outline"
-                              className="text-xs border-green-500 text-green-600"
-                            >
-                              <Tag className="h-3 w-3 mr-1" />
-                              PROMO
-                            </Badge>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span>{item.item_name}</span>
+                            {item.was_promotional && (
+                              <Badge
+                                variant="outline"
+                                className="text-xs border-green-500 text-green-600"
+                              >
+                                <Tag className="h-3 w-3 mr-1" />
+                                PROMO
+                              </Badge>
+                            )}
+                          </div>
+                          {(item as any).description && (
+                            <p className="text-xs text-muted-foreground mt-1">
+                              {(item as any).description}
+                            </p>
+                          )}
+                          {item.was_promotional && item.original_price && (
+                            <p className="text-xs text-muted-foreground">
+                              Original: {formatCurrency(item.original_price, currencyCode)}
+                            </p>
                           )}
                         </div>
-                        {item.was_promotional && item.original_price && (
-                          <p className="text-xs text-muted-foreground">
-                            Original: {formatCurrency(item.original_price, currencyCode)}
-                          </p>
-                        )}
                       </TableCell>
                       <TableCell className="text-right">{item.quantity}</TableCell>
                       <TableCell className="text-right">

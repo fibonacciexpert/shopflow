@@ -175,7 +175,7 @@ const Users = () => {
       const roleMap = new Map(rolesData?.map(r => [r.user_id, r.role]) || []);
 
       // Build users array - email now comes directly from profiles
-      const formattedUsers: User[] = profiles.map((profile: any) => ({
+      let formattedUsers: User[] = profiles.map((profile: any) => ({
         id: profile.id,
         full_name: profile.full_name,
         phone: profile.phone,
@@ -185,6 +185,19 @@ const Users = () => {
         shop_name: shopMap.get(profile.shop_id) || "—",
         email: profile.email || "—",
       }));
+
+      // Apply role-based filtering
+      if (userRole === "shop_manager") {
+        // Shop managers: only show users from their shop (excluding admins/managers)
+        formattedUsers = formattedUsers.filter(u => 
+          u.shop_id === userShopId && 
+          !['admin', 'manager'].includes(u.role)
+        );
+      } else if (userRole === "manager") {
+        // Managers: show all except admins
+        formattedUsers = formattedUsers.filter(u => u.role !== 'admin');
+      }
+      // Admins see everyone (no filtering)
 
       setUsers(formattedUsers);
     } catch (error: any) {

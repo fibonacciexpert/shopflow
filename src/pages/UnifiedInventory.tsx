@@ -272,16 +272,23 @@ const UnifiedInventoryContent = () => {
 
   const handleExportCSV = () => {
     const headers = ["Type", "Product", "SKU", "Stock/Status", "Shop", "Cost", "Selling", "Category/Network"];
-    const rows = filteredInventory.map((item) => [
-      item.productType,
-      item.name,
-      item.sku,
-      item.stock.toString(),
-      item.shop,
-      item.costPrice.toString(),
-      item.sellingPrice.toString(),
-      item.category || item.network || "-",
-    ]);
+    const rows = filteredInventory.map((item) => {
+      // For shop managers, show their actual shop name from the shops array
+      const shopName = userRole === "shop_manager" && userShopId
+        ? shops.find(s => s.id === userShopId)?.name || item.shop
+        : item.shop;
+      
+      return [
+        item.productType,
+        item.name,
+        item.sku,
+        item.stock.toString(),
+        shopName,
+        item.costPrice.toString(),
+        item.sellingPrice.toString(),
+        item.category || item.network || "-",
+      ];
+    });
 
     const csv = [headers, ...rows].map((row) => row.join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv" });

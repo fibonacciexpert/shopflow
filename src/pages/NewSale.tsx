@@ -34,6 +34,7 @@ const NewSale = () => {
   const [cartOpen, setCartOpen] = useState(false);
   const [showAccessoryScanner, setShowAccessoryScanner] = useState(false);
   const [showSimBrowser, setShowSimBrowser] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Data fetching hook
   const {
@@ -119,6 +120,11 @@ const NewSale = () => {
       return;
     }
 
+    if (isSubmitting) return; // Guard against multiple clicks
+
+    setIsSubmitting(true);
+    toast({ title: "Processing sale...", description: "Please wait" });
+
     try {
       const formattedItems = items.map((item) => ({
         item_type: item.itemType,
@@ -159,6 +165,8 @@ const NewSale = () => {
         description: err.message || "Failed to process sale",
         variant: "destructive",
       });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -295,7 +303,7 @@ const NewSale = () => {
         onUpdateQuantity={updateQuantity}
         onRemoveItem={removeItem}
         onSubmit={handleSubmit}
-        isSubmitting={false}
+        isSubmitting={isSubmitting}
         totalAmount={calculateTotal()}
         totalSavings={calculateSavings()}
       />

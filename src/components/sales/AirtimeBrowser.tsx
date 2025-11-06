@@ -58,6 +58,11 @@ export const AirtimeBrowser = ({ inventory, currency, onAddToCart }: AirtimeBrow
               <div className="space-y-3">
                 <div>
                   <h3 className="font-semibold">{item.item_name}</h3>
+                  {(item as any).product_master_catalog?.description && (
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {(item as any).product_master_catalog.description}
+                    </p>
+                  )}
                   <Badge variant="outline" className="mt-1">
                     Stock: {item.stock_quantity}
                   </Badge>

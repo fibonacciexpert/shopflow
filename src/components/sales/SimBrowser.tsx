@@ -74,6 +74,11 @@ export const SimBrowser = ({
                     <TableCell>
                       <div>
                         <div>{sim.item_name || "—"}</div>
+                        {(sim as any).product_master_catalog?.description && (
+                          <div className="text-xs text-muted-foreground mt-1">
+                            {(sim as any).product_master_catalog.description}
+                          </div>
+                        )}
                         {sim.has_promotion && !isFieldAgent && (
                           <PromotionBadge
                             originalPrice={sim.original_price || sim.selling_price}

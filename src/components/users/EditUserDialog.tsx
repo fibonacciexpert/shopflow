@@ -127,6 +127,22 @@ export const EditUserDialog = ({
         if (roleError) throw roleError;
       }
 
+      // 4. Update password if provided
+      if ((editingUser as any).newPassword) {
+        const { data, error: passwordError } = await supabase.functions.invoke("update-user-password", {
+          body: {
+            user_id: editingUser.id,
+            new_password: (editingUser as any).newPassword,
+          },
+        });
+
+        if (passwordError || !data?.success) {
+          throw new Error(data?.error || passwordError?.message || "Failed to update password");
+        }
+
+        toast.success("Password updated");
+      }
+
       toast.success("User updated successfully");
       onOpenChange(false);
       setEditingUser(null);
@@ -185,17 +201,19 @@ export const EditUserDialog = ({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="edit_shop">Shop</Label>
+            <Label htmlFor="edit_shop">
+              Shop {['admin', 'manager'].includes(editingUser.role || '') ? '' : '*'}
+            </Label>
             <Select
               value={editingUser.shop_id || "none"}
               onValueChange={(value) => setEditingUser({ ...editingUser, shop_id: value })}
-              disabled={userRole === "shop_manager"}
+              disabled={userRole === "shop_manager" || ['admin', 'manager'].includes(editingUser.role || '')}
             >
               <SelectTrigger>
                 <SelectValue placeholder="Select shop" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="none">No Shop</SelectItem>
+                <SelectItem value="none">No Shop (Manages All)</SelectItem>
                 {shops.map((shop) => (
                   <SelectItem key={shop.id} value={shop.id}>
                     {shop.name}
@@ -203,6 +221,11 @@ export const EditUserDialog = ({
                 ))}
               </SelectContent>
             </Select>
+            {['admin', 'manager'].includes(editingUser.role || '') && (
+              <p className="text-xs text-muted-foreground">
+                Admin/Manager roles manage all shops
+              </p>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -242,6 +265,21 @@ export const EditUserDialog = ({
               </SelectContent>
             </Select>
           </div>
+
+          {["admin", "manager"].includes(userRole || "") && (
+            <div className="space-y-2">
+              <Label htmlFor="edit_password">New Password (Optional)</Label>
+              <Input
+                id="edit_password"
+                type="password"
+                placeholder="Leave blank to keep current password"
+                onChange={(e) => setEditingUser({ ...editingUser, newPassword: e.target.value } as any)}
+              />
+              <p className="text-xs text-muted-foreground">
+                Only fill this if you want to change the user's password
+              </p>
+            </div>
+          )}
 
           <div className="flex justify-end gap-2 pt-4">
             <Button variant="outline" onClick={() => onOpenChange(false)}>

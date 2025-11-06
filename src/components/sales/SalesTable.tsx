@@ -78,7 +78,12 @@ export function SalesTable({ sales, currencyCode, canDeleteSale, onDeleteSale, o
                   <div className="space-y-1">
                     {sale.items.slice(0, 2).map((item, idx) => (
                       <div key={idx} className="text-sm">
-                        {item.quantity}x {item.item_name}
+                        <div>{item.quantity}x {item.item_name}</div>
+                        {(item as any).description && (
+                          <div className="text-xs text-muted-foreground">
+                            {(item as any).description}
+                          </div>
+                        )}
                       </div>
                     ))}
                     {sale.items.length > 2 && (

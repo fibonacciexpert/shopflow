@@ -86,18 +86,14 @@ const Products = () => {
       return;
     }
 
-    // Auto-set barcode/serial requirements based on product type
-    const requiresBarcode = ['accessory', 'sim_card', 'airtime'].includes(newProduct.product_type);
-    const requiresSerial = newProduct.product_type === 'phone';
-
     const { error } = await supabase.from("product_master_catalog").insert([
       {
         name: newProduct.name,
         description: newProduct.description || null,
         category_id: newProduct.category_id === "none" ? null : newProduct.category_id,
         product_type: newProduct.product_type,
-        requires_barcode: requiresBarcode,
-        requires_serial_tracking: requiresSerial,
+        requires_barcode: newProduct.requires_barcode,
+        requires_serial_tracking: newProduct.requires_serial_tracking,
         suggested_price: newProduct.suggested_price ? parseFloat(newProduct.suggested_price) : null,
         cost_price: newProduct.cost_price ? parseFloat(newProduct.cost_price) : null,
         selling_price: newProduct.selling_price ? parseFloat(newProduct.selling_price) : null,

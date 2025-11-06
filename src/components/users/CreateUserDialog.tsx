@@ -60,7 +60,10 @@ export const CreateUserDialog = ({
   const [creating, setCreating] = useState(false);
 
   const handleCreateUser = async () => {
-    if (!newUser.full_name || !newUser.email || !newUser.shop_id) {
+    // Admin/Manager roles don't require shop assignment
+    const requiresShop = !['admin', 'manager'].includes(newUser.role);
+    
+    if (!newUser.full_name || !newUser.email || (requiresShop && !newUser.shop_id)) {
       toast.error("Please fill in all required fields");
       return;
     }
@@ -73,7 +76,7 @@ export const CreateUserDialog = ({
           password: newUser.password,
           full_name: newUser.full_name,
           phone: newUser.phone,
-          shop_id: newUser.shop_id,
+          shop_id: ['admin', 'manager'].includes(newUser.role) ? null : newUser.shop_id,
           role: newUser.role,
         },
       });
@@ -148,16 +151,21 @@ export const CreateUserDialog = ({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="shop">Shop *</Label>
+            <Label htmlFor="shop">
+              Shop {['admin', 'manager'].includes(newUser.role) ? '' : '*'}
+            </Label>
             <Select
-              value={newUser.shop_id}
-              onValueChange={(value) => setNewUser({ ...newUser, shop_id: value })}
-              disabled={userRole === "shop_manager"}
+              value={newUser.shop_id || "none"}
+              onValueChange={(value) => setNewUser({ ...newUser, shop_id: value === "none" ? "" : value })}
+              disabled={userRole === "shop_manager" || ['admin', 'manager'].includes(newUser.role)}
             >
               <SelectTrigger>
                 <SelectValue placeholder="Select shop" />
               </SelectTrigger>
               <SelectContent>
+                {['admin', 'manager'].includes(newUser.role) && (
+                  <SelectItem value="none">No Shop (Manages All)</SelectItem>
+                )}
                 {shops.map((shop) => (
                   <SelectItem key={shop.id} value={shop.id}>
                     {shop.name}
@@ -165,6 +173,11 @@ export const CreateUserDialog = ({
                 ))}
               </SelectContent>
             </Select>
+            {['admin', 'manager'].includes(newUser.role) && (
+              <p className="text-xs text-muted-foreground">
+                Admin/Manager roles manage all shops
+              </p>
+            )}
           </div>
 
           <div className="space-y-2">
