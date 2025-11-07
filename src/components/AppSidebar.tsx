@@ -1,4 +1,4 @@
-import { Home, Package, ShoppingCart, Users, Store, Settings, LogOut, BarChart3, Package2, User, ChevronUp, ArrowRightLeft, Activity, FileText, Smartphone, CreditCard, FolderTree, Tag } from "lucide-react";
+import { Home, Package, ShoppingCart, Users, Store, Settings, LogOut, BarChart3, Package2, User, ChevronUp, ArrowRightLeft, Activity, FileText, Smartphone, CreditCard, FolderTree, Tag, BookOpen } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { useState, useEffect } from "react";
@@ -55,6 +55,7 @@ const AppSidebar = () => {
     { title: "Reports", url: "/reports", icon: BarChart3, roles: ["admin", "manager", "shop_manager", "agent"] },
     { title: "Inventory", url: "/inventory", icon: Package, roles: ["admin", "manager", "shop_manager"] },
     { title: "Transfers", url: "/transfers", icon: ArrowRightLeft, roles: ["admin", "manager", "shop_manager", "agent"] },
+    { title: "System Guide", url: "/system-guide", icon: BookOpen, roles: ["admin", "manager", "shop_manager", "agent"] },
     { title: "Activity", url: "/activity", icon: Activity, roles: ["admin", "manager"] },
     { title: "Users", url: "/admin/users", icon: Users, roles: ["admin", "manager", "shop_manager"] },
     { title: "Shops", url: "/admin/shops", icon: Store, roles: ["admin", "manager"] },
