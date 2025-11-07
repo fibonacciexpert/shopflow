@@ -14,8 +14,15 @@ import {
   CheckCircle2,
   ArrowRight
 } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
 
 const SystemGuide = () => {
+  const { userRole } = useAuth();
+  
+  // Define sections visibility by role
+  const canSeeSection = (roles: string[]) => {
+    return userRole && roles.includes(userRole);
+  };
   const downloadGuide = () => {
     const guideContent = document.getElementById('guide-content')?.innerText || '';
     const blob = new Blob([guideContent], { type: 'text/plain' });
@@ -97,7 +104,8 @@ const SystemGuide = () => {
           </CardContent>
         </Card>
 
-        {/* Product Management */}
+        {/* Product Management - Admin/Manager Only */}
+        {canSeeSection(["admin", "manager"]) && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -154,8 +162,10 @@ const SystemGuide = () => {
             </div>
           </CardContent>
         </Card>
+        )}
 
-        {/* Inventory Management */}
+        {/* Inventory Management - Admin/Manager/Shop Manager */}
+        {canSeeSection(["admin", "manager", "shop_manager"]) && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -230,8 +240,9 @@ const SystemGuide = () => {
             </div>
           </CardContent>
         </Card>
+        )}
 
-        {/* Sales Management */}
+        {/* Sales Management - All Roles */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -358,7 +369,8 @@ const SystemGuide = () => {
           </CardContent>
         </Card>
 
-        {/* User Management */}
+        {/* User Management - Admin/Manager/Shop Manager */}
+        {canSeeSection(["admin", "manager", "shop_manager"]) && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -418,8 +430,10 @@ const SystemGuide = () => {
             </div>
           </CardContent>
         </Card>
+        )}
 
-        {/* Shop Management */}
+        {/* Shop Management - Admin/Manager Only */}
+        {canSeeSection(["admin", "manager"]) && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -455,8 +469,10 @@ const SystemGuide = () => {
             </div>
           </CardContent>
         </Card>
+        )}
 
-        {/* Promotions */}
+        {/* Promotions - Admin/Manager Only */}
+        {canSeeSection(["admin", "manager"]) && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -494,8 +510,9 @@ const SystemGuide = () => {
             </div>
           </CardContent>
         </Card>
+        )}
 
-        {/* Troubleshooting */}
+        {/* Troubleshooting - All Roles */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
