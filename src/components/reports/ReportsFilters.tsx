@@ -2,6 +2,8 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 import { CalendarIcon, Download } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -17,9 +19,11 @@ interface ReportsFiltersProps {
   selectedShop: string;
   shops: Shop[];
   userRole: string;
+  includeTestData: boolean;
   onDateFromChange: (date: Date) => void;
   onDateToChange: (date: Date) => void;
   onShopChange: (shopId: string) => void;
+  onIncludeTestDataChange: (include: boolean) => void;
   onExport: () => void;
 }
 
@@ -29,18 +33,21 @@ export function ReportsFilters({
   selectedShop,
   shops,
   userRole,
+  includeTestData,
   onDateFromChange,
   onDateToChange,
   onShopChange,
+  onIncludeTestDataChange,
   onExport,
 }: ReportsFiltersProps) {
   return (
-    <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-      <div>
-        <h1 className="text-3xl font-bold">Reports</h1>
-        <p className="text-muted-foreground">Analytics and insights</p>
-      </div>
-      <div className="flex flex-col sm:flex-row gap-2">
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold">Reports</h1>
+          <p className="text-muted-foreground">Analytics and insights</p>
+        </div>
+        <div className="flex flex-col sm:flex-row gap-2">
         {(userRole === "admin" || userRole === "manager") && (
           <Select value={selectedShop} onValueChange={onShopChange}>
             <SelectTrigger className="w-[180px]">
@@ -96,11 +103,24 @@ export function ReportsFilters({
             />
           </PopoverContent>
         </Popover>
-        <Button onClick={onExport} variant="outline">
-          <Download className="h-4 w-4 mr-2" />
-          Export CSV
-        </Button>
+          <Button onClick={onExport} variant="outline">
+            <Download className="h-4 w-4 mr-2" />
+            Export CSV
+          </Button>
+        </div>
       </div>
+      {(userRole === "admin" || userRole === "manager") && (
+        <div className="flex items-center space-x-2 bg-muted/50 p-3 rounded-lg border">
+          <Switch
+            id="include-test-data"
+            checked={includeTestData}
+            onCheckedChange={onIncludeTestDataChange}
+          />
+          <Label htmlFor="include-test-data" className="cursor-pointer">
+            Include Test Shop Data
+          </Label>
+        </div>
+      )}
     </div>
   );
 }

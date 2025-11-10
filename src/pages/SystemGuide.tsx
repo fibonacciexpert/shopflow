@@ -15,6 +15,8 @@ import {
   ArrowRight
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import jsPDF from "jspdf";
+import html2canvas from "html2canvas";
 
 const SystemGuide = () => {
   const { userRole } = useAuth();
@@ -23,15 +25,44 @@ const SystemGuide = () => {
   const canSeeSection = (roles: string[]) => {
     return userRole && roles.includes(userRole);
   };
-  const downloadGuide = () => {
-    const guideContent = document.getElementById('guide-content')?.innerText || '';
-    const blob = new Blob([guideContent], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'system-user-guide.txt';
-    a.click();
-    URL.revokeObjectURL(url);
+  
+  const downloadGuide = async () => {
+    const guideElement = document.getElementById('guide-content');
+    if (!guideElement) return;
+
+    try {
+      // Create canvas from HTML
+      const canvas = await html2canvas(guideElement, {
+        scale: 2,
+        useCORS: true,
+        logging: false,
+      });
+
+      const imgData = canvas.toDataURL('image/png');
+      const pdf = new jsPDF('p', 'mm', 'a4');
+      
+      const imgWidth = 210; // A4 width in mm
+      const pageHeight = 297; // A4 height in mm
+      const imgHeight = (canvas.height * imgWidth) / canvas.width;
+      let heightLeft = imgHeight;
+      let position = 0;
+
+      // Add first page
+      pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+      heightLeft -= pageHeight;
+
+      // Add additional pages if content is longer
+      while (heightLeft > 0) {
+        position = heightLeft - imgHeight;
+        pdf.addPage();
+        pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+        heightLeft -= pageHeight;
+      }
+
+      pdf.save(`System-Guide-${userRole || 'User'}.pdf`);
+    } catch (error) {
+      console.error('Error generating PDF:', error);
+    }
   };
 
   return (

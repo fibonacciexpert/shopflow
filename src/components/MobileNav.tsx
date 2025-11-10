@@ -26,6 +26,7 @@ import {
   ListTree,
   Megaphone,
   Eye,
+  BookOpen,
 } from "lucide-react";
 
 const MobileNav = () => {
@@ -49,6 +50,7 @@ const MobileNav = () => {
     { path: "/admin/products", icon: FolderKanban, label: "Products", roles: ["admin", "manager"] },
     { path: "/admin/promotions", icon: Megaphone, label: "Promotions", roles: ["admin", "manager", "shop_manager"] },
     { path: "/low-stock", icon: Eye, label: "Low Stock", roles: ["admin", "manager", "shop_manager"] },
+    { path: "/system-guide", icon: BookOpen, label: "System Guide", roles: ["admin", "manager", "shop_manager", "agent"] },
   ];
 
   const filteredItems = menuItems.filter((item) =>

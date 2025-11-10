@@ -36,6 +36,7 @@ interface Shop {
   country_code: string;
   status: string;
   category: string | null;
+  is_test_shop: boolean;
 }
 
 const Shops = () => {
@@ -230,9 +231,16 @@ const Shops = () => {
                     </TableCell>
                     <TableCell>{shop.category || "—"}</TableCell>
                     <TableCell>
-                      <Badge variant={shop.status === "active" ? "default" : "secondary"}>
-                        {shop.status}
-                      </Badge>
+                      <div className="flex gap-2">
+                        <Badge variant={shop.status === "active" ? "default" : "secondary"}>
+                          {shop.status}
+                        </Badge>
+                        {shop.is_test_shop && (
+                          <Badge variant="outline" className="bg-orange-50 text-orange-700 border-orange-200">
+                            TEST
+                          </Badge>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell className="text-right">
                       <DropdownMenu>

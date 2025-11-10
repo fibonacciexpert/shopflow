@@ -16,6 +16,7 @@ interface Shop {
   id: string;
   name: string;
   currency_code: string;
+  is_test_shop?: boolean;
 }
 
 interface ReportData {
@@ -32,6 +33,7 @@ const Reports = () => {
   const [dateTo, setDateTo] = useState<Date>(new Date());
   const [shops, setShops] = useState<Shop[]>([]);
   const [selectedShop, setSelectedShop] = useState<string>("all");
+  const [includeTestData, setIncludeTestData] = useState<boolean>(false);
   const [reportData, setReportData] = useState<ReportData>({ totalSales: 0, totalItems: 0, avgOrderValue: 0, lowStockItems: 0 });
   const [topProducts, setTopProducts] = useState<any[]>([]);
   const [salesTrend, setSalesTrend] = useState<any[]>([]);
@@ -47,14 +49,14 @@ const Reports = () => {
     if (shops.length > 0 || userRole === "agent") {
       fetchReports();
     }
-  }, [dateFrom, dateTo, selectedShop, shops]);
+  }, [dateFrom, dateTo, selectedShop, shops, includeTestData]);
 
   const fetchShops = async () => {
     if (userRole === "admin" || userRole === "manager") {
-      const { data } = await supabase.from("shops").select("id, name, currency_code");
+      const { data } = await supabase.from("shops").select("id, name, currency_code, is_test_shop");
       setShops(data || []);
     } else if (userRole === "shop_manager" && userShopId) {
-      const { data } = await supabase.from("shops").select("id, name, currency_code").eq("id", userShopId);
+      const { data } = await supabase.from("shops").select("id, name, currency_code, is_test_shop").eq("id", userShopId);
       setShops(data || []);
       if (data && data.length > 0) {
         setSelectedShop(data[0].id);
@@ -157,7 +159,7 @@ const Reports = () => {
   const fetchSalesData = async (shopFilter: string) => {
     let salesQuery = supabase
       .from("sales")
-      .select("*, sales_items(quantity, item_name, subtotal)")
+      .select("*, sales_items(quantity, item_name, subtotal), shops!inner(is_test_shop)")
       .gte("created_at", dateFrom.toISOString())
       .lte("created_at", dateTo.toISOString())
       .eq("status", "completed");
@@ -167,6 +169,11 @@ const Reports = () => {
       salesQuery = salesQuery.eq("agent_id", user?.id);
     } else if (shopFilter !== "all") {
       salesQuery = salesQuery.eq("shop_id", shopFilter);
+    }
+
+    // Filter out test shops unless includeTestData is true
+    if (!includeTestData && userRole !== "agent") {
+      salesQuery = salesQuery.eq("shops.is_test_shop", false);
     }
 
     const { data: salesData, error } = await salesQuery;
@@ -228,9 +235,11 @@ const Reports = () => {
         selectedShop={selectedShop}
         shops={shops}
         userRole={userRole}
+        includeTestData={includeTestData}
         onDateFromChange={setDateFrom}
         onDateToChange={setDateTo}
         onShopChange={setSelectedShop}
+        onIncludeTestDataChange={setIncludeTestData}
         onExport={exportToCSV}
       />
 

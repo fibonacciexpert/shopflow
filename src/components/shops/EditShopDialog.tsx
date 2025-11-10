@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 
 interface Shop {
@@ -15,6 +16,7 @@ interface Shop {
   country_code: string;
   status: string;
   category: string | null;
+  is_test_shop: boolean;
 }
 
 interface EditShopDialogProps {
@@ -33,6 +35,7 @@ export function EditShopDialog({ open, onOpenChange, shop, onSuccess }: EditShop
     country_code: "KE",
     category: "",
     status: "active",
+    is_test_shop: false,
   });
 
   useEffect(() => {
@@ -44,6 +47,7 @@ export function EditShopDialog({ open, onOpenChange, shop, onSuccess }: EditShop
         country_code: shop.country_code,
         category: shop.category || "",
         status: shop.status,
+        is_test_shop: shop.is_test_shop,
       });
     }
   }, [shop]);
@@ -65,6 +69,7 @@ export function EditShopDialog({ open, onOpenChange, shop, onSuccess }: EditShop
         country_code: formData.country_code,
         category: formData.category || null,
         status: formData.status,
+        is_test_shop: formData.is_test_shop,
       })
       .eq("id", shop.id);
 
@@ -139,6 +144,16 @@ export function EditShopDialog({ open, onOpenChange, shop, onSuccess }: EditShop
                 <SelectItem value="inactive">Inactive</SelectItem>
               </SelectContent>
             </Select>
+          </div>
+          <div className="flex items-center space-x-2">
+            <Checkbox
+              id="is_test_shop"
+              checked={formData.is_test_shop}
+              onCheckedChange={(checked) => setFormData({ ...formData, is_test_shop: checked as boolean })}
+            />
+            <Label htmlFor="is_test_shop" className="text-sm font-normal cursor-pointer">
+              Mark as Test Shop (for testing purposes only)
+            </Label>
           </div>
           <div className="flex gap-2 pt-4">
             <Button variant="outline" onClick={() => onOpenChange(false)} className="flex-1">

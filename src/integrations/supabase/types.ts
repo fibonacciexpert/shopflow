@@ -809,6 +809,7 @@ export type Database = {
           created_at: string | null
           currency_code: string | null
           id: string
+          is_test_shop: boolean
           location: string
           manager_id: string | null
           name: string
@@ -821,6 +822,7 @@ export type Database = {
           created_at?: string | null
           currency_code?: string | null
           id?: string
+          is_test_shop?: boolean
           location: string
           manager_id?: string | null
           name: string
@@ -833,6 +835,7 @@ export type Database = {
           created_at?: string | null
           currency_code?: string | null
           id?: string
+          is_test_shop?: boolean
           location?: string
           manager_id?: string | null
           name?: string
