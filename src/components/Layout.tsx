@@ -6,7 +6,7 @@ import MobileNav from "./MobileNav";
 import { useAuth } from "@/hooks/useAuth";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
-import { User, LogOut, Key } from "lucide-react";
+import { User, LogOut, Key, BookOpen } from "lucide-react";
 import ChangePasswordDialog from "@/components/ChangePasswordDialog";
 import { useNavigate } from "react-router-dom";
 
@@ -56,6 +56,10 @@ const Layout = ({ children }: LayoutProps) => {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-48">
                   <ChangePasswordDialog />
+                  <DropdownMenuItem onClick={() => navigate("/system-guide")}>
+                    <BookOpen className="mr-2 h-4 w-4" />
+                    System Guide
+                  </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={handleLogout}>
                     <LogOut className="mr-2 h-4 w-4" />
