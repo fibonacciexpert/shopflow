@@ -3,11 +3,15 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useNavigate } from "react-router-dom";
 import { SalesFilters } from "@/components/sales/SalesFilters";
 import { SalesTable } from "@/components/sales/SalesTable";
 import { SaleDetailsDialog } from "@/components/sales/SaleDetailsDialog";
 import { DeleteSaleDialog } from "@/components/sales/DeleteSaleDialog";
+import { format, subDays } from "date-fns";
 
 interface Sale {
   id: string;
@@ -39,24 +43,49 @@ const Sales = () => {
   const { user, userRole, userShopId } = useAuth();
   const navigate = useNavigate();
   const [sales, setSales] = useState<Sale[]>([]);
+  const [allSales, setAllSales] = useState<Sale[]>([]);
+  const [shops, setShops] = useState<any[]>([]);
   const [currencyCode, setCurrencyCode] = useState("KES");
   const [loading, setLoading] = useState(true);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deletingSale, setDeletingSale] = useState<Sale | null>(null);
   const [detailsDialogOpen, setDetailsDialogOpen] = useState(false);
   const [selectedSale, setSelectedSale] = useState<Sale | null>(null);
+  
+  // Filter states
+  const [searchQuery, setSearchQuery] = useState("");
+  const [dateFilter, setDateFilter] = useState("all");
+  const [shopFilter, setShopFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [paymentFilter, setPaymentFilter] = useState("all");
 
   useEffect(() => {
     if (user) {
       fetchSales();
+      fetchShops();
     }
   }, [user, userRole, userShopId]);
+
+  useEffect(() => {
+    applyFilters();
+  }, [searchQuery, dateFilter, shopFilter, statusFilter, paymentFilter, allSales]);
+
+  const fetchShops = async () => {
+    if (userRole === "admin" || userRole === "manager") {
+      const { data } = await supabase
+        .from("shops")
+        .select("id, name, is_test_shop")
+        .eq("is_test_shop", false);
+      setShops(data || []);
+    }
+  };
 
   const fetchSales = async () => {
     try {
       let query = supabase
         .from("sales")
-        .select("*")
+        .select("*, shops!inner(is_test_shop, name, currency_code)")
+        .eq("shops.is_test_shop", false)
         .order("created_at", { ascending: false });
 
       // Filter based on role
@@ -114,6 +143,7 @@ const Sales = () => {
           items: itemsMap.get(sale.id) || [],
         }));
 
+        setAllSales(enrichedSales);
         setSales(enrichedSales);
 
         // Set currency from first shop
@@ -121,6 +151,7 @@ const Sales = () => {
           setCurrencyCode(shopsMap.get(salesData[0].shop_id)?.currency_code || "KES");
         }
       } else {
+        setAllSales([]);
         setSales([]);
       }
     } catch (error) {
@@ -128,6 +159,59 @@ const Sales = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const applyFilters = () => {
+    let filtered = [...allSales];
+    
+    // Search filter
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      filtered = filtered.filter(sale =>
+        sale.agent_profile?.full_name.toLowerCase().includes(q) ||
+        sale.id.toLowerCase().includes(q) ||
+        sale.items?.some(item => item.item_name.toLowerCase().includes(q))
+      );
+    }
+    
+    // Date filter
+    if (dateFilter !== "all") {
+      const today = new Date();
+      let startDate;
+      
+      switch (dateFilter) {
+        case "today":
+          startDate = format(today, "yyyy-MM-dd");
+          break;
+        case "week":
+          startDate = format(subDays(today, 7), "yyyy-MM-dd");
+          break;
+        case "month":
+          startDate = format(subDays(today, 30), "yyyy-MM-dd");
+          break;
+      }
+      
+      if (startDate) {
+        filtered = filtered.filter(sale => sale.created_at >= startDate);
+      }
+    }
+    
+    // Shop filter
+    if (shopFilter !== "all") {
+      filtered = filtered.filter(sale => sale.shop_id === shopFilter);
+    }
+    
+    // Status filter
+    if (statusFilter !== "all") {
+      filtered = filtered.filter(sale => sale.status === statusFilter);
+    }
+    
+    // Payment method filter
+    if (paymentFilter !== "all") {
+      filtered = filtered.filter(sale => sale.payment_method === paymentFilter);
+    }
+    
+    setSales(filtered);
   };
 
   const canDeleteSale = (sale: Sale) => {
@@ -157,6 +241,63 @@ const Sales = () => {
           <CardTitle>Recent Sales</CardTitle>
         </CardHeader>
         <CardContent>
+          {/* Search and Filters */}
+          <div className="grid gap-4 md:grid-cols-4 mb-4">
+            <div>
+              <Label>Search</Label>
+              <Input
+                placeholder="Agent, Sale ID, Product..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+            <div>
+              <Label>Date Range</Label>
+              <Select value={dateFilter} onValueChange={setDateFilter}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Time</SelectItem>
+                  <SelectItem value="today">Today</SelectItem>
+                  <SelectItem value="week">Last 7 Days</SelectItem>
+                  <SelectItem value="month">Last 30 Days</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {(userRole === "admin" || userRole === "manager") && shops.length > 0 && (
+              <div>
+                <Label>Shop</Label>
+                <Select value={shopFilter} onValueChange={setShopFilter}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Shops</SelectItem>
+                    {shops.map(shop => (
+                      <SelectItem key={shop.id} value={shop.id}>
+                        {shop.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            <div>
+              <Label>Status</Label>
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Status</SelectItem>
+                  <SelectItem value="completed">Completed</SelectItem>
+                  <SelectItem value="cancelled">Cancelled</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
           {loading ? (
             <div className="flex justify-center p-8">
               <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />

@@ -34,7 +34,11 @@ const Dashboard = () => {
 
   const fetchData = async () => {
     const today = new Date().toISOString().split("T")[0];
-    let query = supabase.from("sales").select("total_amount, created_at, shop_id, sales_items(quantity)").eq("status", "completed");
+    let query = supabase
+      .from("sales")
+      .select("total_amount, created_at, shop_id, sales_items(quantity), shops!inner(is_test_shop)")
+      .eq("status", "completed")
+      .eq("shops.is_test_shop", false); // Exclude test shop sales
     
     if (userRole === "agent") query = query.eq("agent_id", user?.id);
     else if (userRole !== "admin" && userShopId) query = query.eq("shop_id", userShopId);

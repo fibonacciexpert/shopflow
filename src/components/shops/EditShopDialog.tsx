@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/useAuth";
 
 interface Shop {
   id: string;
@@ -28,6 +29,7 @@ interface EditShopDialogProps {
 
 export function EditShopDialog({ open, onOpenChange, shop, onSuccess }: EditShopDialogProps) {
   const { toast } = useToast();
+  const { userRole } = useAuth();
   const [formData, setFormData] = useState({
     name: "",
     location: "",
@@ -145,16 +147,18 @@ export function EditShopDialog({ open, onOpenChange, shop, onSuccess }: EditShop
               </SelectContent>
             </Select>
           </div>
-          <div className="flex items-center space-x-2">
-            <Checkbox
-              id="is_test_shop"
-              checked={formData.is_test_shop}
-              onCheckedChange={(checked) => setFormData({ ...formData, is_test_shop: checked as boolean })}
-            />
-            <Label htmlFor="is_test_shop" className="text-sm font-normal cursor-pointer">
-              Mark as Test Shop (for testing purposes only)
-            </Label>
-          </div>
+          {userRole === "admin" && (
+            <div className="flex items-center space-x-2">
+              <Checkbox
+                id="is_test_shop"
+                checked={formData.is_test_shop}
+                onCheckedChange={(checked) => setFormData({ ...formData, is_test_shop: checked as boolean })}
+              />
+              <Label htmlFor="is_test_shop" className="text-sm font-normal cursor-pointer">
+                Mark as Test Shop (for testing purposes only)
+              </Label>
+            </div>
+          )}
           <div className="flex gap-2 pt-4">
             <Button variant="outline" onClick={() => onOpenChange(false)} className="flex-1">
               Cancel

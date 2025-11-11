@@ -33,6 +33,7 @@ const NewSale = () => {
   const [selectedShopId, setSelectedShopId] = useState<string>(userShopId || "");
   const [cartOpen, setCartOpen] = useState(false);
   const [showAccessoryScanner, setShowAccessoryScanner] = useState(false);
+  const [showPhoneScanner, setShowPhoneScanner] = useState(false);
   const [showSimBrowser, setShowSimBrowser] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -104,6 +105,34 @@ const NewSale = () => {
         title: "Not found", 
         description: "Barcode not in inventory", 
         variant: "destructive" 
+      });
+    }
+  };
+
+  // Handle phone barcode scanning
+  const handlePhoneBarcodeScanned = (barcode: string) => {
+    const phone = phones.find(p => 
+      p.barcode === barcode || 
+      p.imei === barcode ||
+      p.serial_number === barcode
+    );
+    
+    if (phone) {
+      const price = phone.has_promotion 
+        ? (phone.promotional_price || phone.selling_price)
+        : phone.selling_price;
+      
+      addPhone(phone, price);
+      toast({
+        title: "Phone added",
+        description: `${phone.model || phone.product_master_catalog?.name} added to cart`,
+      });
+      setShowPhoneScanner(false);
+    } else {
+      toast({
+        title: "Phone not found",
+        description: `No phone with barcode "${barcode}" found in inventory`,
+        variant: "destructive",
       });
     }
   };
@@ -194,6 +223,14 @@ const NewSale = () => {
         />
       )}
 
+      {/* Phone Scanner */}
+      {showPhoneScanner && (
+        <BarcodeScanner
+          onScan={handlePhoneBarcodeScanned}
+          onClose={() => setShowPhoneScanner(false)}
+        />
+      )}
+
       {/* Content based on sale mode */}
       {loading ? (
         <div className="flex items-center justify-center h-64">
@@ -218,6 +255,7 @@ const NewSale = () => {
             <PhoneBrowser
               phones={phones}
               currency={shopCurrency}
+              categories={categories}
               onAddToCart={(phone, price) => {
                 addPhone(phone, price);
                 toast({ 
@@ -225,6 +263,7 @@ const NewSale = () => {
                   description: phone.product_master_catalog?.name || phone.model 
                 });
               }}
+              onOpenScanner={() => setShowPhoneScanner(true)}
             />
           )}
 

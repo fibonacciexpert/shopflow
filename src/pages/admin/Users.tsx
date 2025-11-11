@@ -57,7 +57,14 @@ const Users = () => {
 
 
   const fetchShops = async () => {
-    const { data } = await supabase.from("shops").select("id, name").eq("status", "active");
+    let query = supabase.from("shops").select("id, name, is_test_shop").eq("status", "active");
+    
+    // Non-admins cannot see test shops
+    if (userRole !== "admin") {
+      query = query.eq("is_test_shop", false);
+    }
+    
+    const { data } = await query;
     if (data) setShops(data);
   };
 
@@ -156,14 +163,15 @@ const Users = () => {
         return;
       }
 
-      // Fetch shop names
+      // Fetch shop names and test shop status
       const shopIds = [...new Set(profiles.map(p => p.shop_id).filter(Boolean))];
       const { data: shopsData } = await supabase
         .from("shops")
-        .select("id, name")
+        .select("id, name, is_test_shop")
         .in("id", shopIds);
 
       const shopMap = new Map(shopsData?.map(s => [s.id, s.name]) || []);
+      const testShopIds = new Set(shopsData?.filter(s => s.is_test_shop).map(s => s.id) || []);
 
       // Fetch user roles
       const userIds = profiles.map(p => p.id);
@@ -194,8 +202,14 @@ const Users = () => {
           !['admin', 'manager'].includes(u.role)
         );
       } else if (userRole === "manager") {
-        // Managers: show all except admins
-        formattedUsers = formattedUsers.filter(u => u.role !== 'admin');
+        // Managers: show all except admins and test shop users
+        formattedUsers = formattedUsers.filter(u => 
+          u.role !== 'admin' && 
+          !testShopIds.has(u.shop_id || "")
+        );
+      } else if (userRole !== "admin") {
+        // Non-admins cannot see test shop users
+        formattedUsers = formattedUsers.filter(u => !testShopIds.has(u.shop_id || ""));
       }
       // Admins see everyone (no filtering)
 

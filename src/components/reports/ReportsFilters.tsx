@@ -5,7 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { CalendarIcon, Download } from "lucide-react";
-import { format } from "date-fns";
+import { format, subDays } from "date-fns";
 import { cn } from "@/lib/utils";
 
 interface Shop {
@@ -40,6 +40,24 @@ export function ReportsFilters({
   onIncludeTestDataChange,
   onExport,
 }: ReportsFiltersProps) {
+  const handleDateRangeChange = (value: string) => {
+    const today = new Date();
+    switch (value) {
+      case "today":
+        onDateFromChange(today);
+        onDateToChange(today);
+        break;
+      case "7days":
+        onDateFromChange(subDays(today, 7));
+        onDateToChange(today);
+        break;
+      case "30days":
+        onDateFromChange(subDays(today, 30));
+        onDateToChange(today);
+        break;
+    }
+  };
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -63,6 +81,16 @@ export function ReportsFilters({
             </SelectContent>
           </Select>
         )}
+        <Select defaultValue="today" onValueChange={handleDateRangeChange}>
+          <SelectTrigger className="w-[140px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="today">Today</SelectItem>
+            <SelectItem value="7days">Last 7 Days</SelectItem>
+            <SelectItem value="30days">Last 30 Days</SelectItem>
+          </SelectContent>
+        </Select>
         <Popover>
           <PopoverTrigger asChild>
             <Button
@@ -109,7 +137,7 @@ export function ReportsFilters({
           </Button>
         </div>
       </div>
-      {(userRole === "admin" || userRole === "manager") && (
+      {userRole === "admin" && (
         <div className="flex items-center space-x-2 bg-muted/50 p-3 rounded-lg border">
           <Switch
             id="include-test-data"

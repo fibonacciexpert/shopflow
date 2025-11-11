@@ -29,7 +29,7 @@ interface ReportData {
 const Reports = () => {
   const { userRole, userShopId } = useAuth();
   const navigate = useNavigate();
-  const [dateFrom, setDateFrom] = useState<Date>(new Date(new Date().setDate(new Date().getDate() - 30)));
+  const [dateFrom, setDateFrom] = useState<Date>(new Date());
   const [dateTo, setDateTo] = useState<Date>(new Date());
   const [shops, setShops] = useState<Shop[]>([]);
   const [selectedShop, setSelectedShop] = useState<string>("all");
@@ -212,18 +212,34 @@ const Reports = () => {
   };
 
   const exportToCSV = () => {
-    const csvContent = [
-      ["Product", "Quantity Sold", "Revenue"],
-      ...topProducts.map(p => [p.name, p.quantity, p.revenue]),
-    ]
-      .map(row => row.join(","))
-      .join("\n");
+    const dateRange = `${format(dateFrom, "yyyy-MM-dd")}-to-${format(dateTo, "yyyy-MM-dd")}`;
+    const shopName = selectedShop === "all" ? "all-shops" : shops.find(s => s.id === selectedShop)?.name || "shop";
+    
+    const headers = [
+      "Date",
+      "Shop",
+      "Agent",
+      "Product",
+      "Quantity Sold",
+      "Revenue",
+    ];
+    
+    const rows = topProducts.map(p => [
+      format(new Date(), "yyyy-MM-dd HH:mm"),
+      shopName,
+      "Multiple Agents",
+      p.name,
+      p.quantity,
+      p.revenue.toFixed(2),
+    ]);
+    
+    const csvContent = [headers, ...rows].map(row => row.join(",")).join("\n");
     
     const blob = new Blob([csvContent], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `sales-report-${format(dateFrom, "yyyy-MM-dd")}-to-${format(dateTo, "yyyy-MM-dd")}.csv`;
+    a.download = `sales-report-${dateRange}-${shopName}.csv`;
     a.click();
   };
 

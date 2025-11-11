@@ -62,7 +62,21 @@ const Shops = () => {
 
   const fetchShops = async () => {
     setLoading(true);
-    const { data } = await supabase.from("shops").select("*").order("created_at", { ascending: false });
+    const { data: { user } } = await supabase.auth.getUser();
+    const { data: userRoleData } = await supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", user?.id || "")
+      .single();
+    
+    let query = supabase.from("shops").select("*").order("created_at", { ascending: false });
+    
+    // Non-admins cannot see test shops
+    if (userRoleData?.role !== "admin") {
+      query = query.eq("is_test_shop", false);
+    }
+    
+    const { data } = await query;
     if (data) setShops(data);
     setLoading(false);
   };
