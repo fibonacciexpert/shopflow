@@ -16,6 +16,7 @@ import { ActionsMenu } from "@/components/inventory/ActionsMenu";
 import { StatCard } from "@/components/inventory/StatCard";
 import { InventoryFilters } from "@/components/inventory/InventoryFilters";
 import { formatCurrency } from "@/lib/utils";
+import { translateDatabaseError } from "@/lib/errorHandler";
 
 interface Phone {
   id: string;
@@ -94,7 +95,7 @@ const PhoneInventoryContent = () => {
       .order("name");
     if (productsData) setMasterProducts(productsData);
 
-    let query = supabase.from("phones").select(`*, shops(name, currency_code), product_master_catalog(name, cost_price, selling_price, category_id)`).neq("status", "deleted");
+    let query = supabase.from("phones").select(`*, shops(name, currency_code), product_master_catalog(name, cost_price, selling_price, category_id)`).eq("is_active", true);
     
     if (userShopId && (userRole === "shop_manager" || userRole === "agent")) {
       query = query.eq("shop_id", userShopId);
@@ -174,8 +175,15 @@ const PhoneInventoryContent = () => {
       return;
     }
 
-    // Soft delete: Set status to 'deleted'
-    const { error } = await supabase.from("phones").update({ status: 'deleted' }).eq("id", phone.id);
+    // Soft delete: Set is_active flag to false
+    const { error } = await supabase
+      .from("phones")
+      .update({ 
+        is_active: false,
+        deactivated_by: (await supabase.auth.getUser()).data.user?.id,
+        deactivated_at: new Date().toISOString()
+      })
+      .eq("id", phone.id);
 
     if (error) {
       toast.error("Unable to remove this phone. Please try again.");

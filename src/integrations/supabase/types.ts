@@ -189,10 +189,13 @@ export type Database = {
           category_id: string | null
           cost_price: number | null
           created_at: string | null
+          deactivated_at: string | null
+          deactivated_by: string | null
           distributed_by: string | null
           expiry_date: string | null
           has_barcode: boolean | null
           id: string
+          is_active: boolean
           item_code: string | null
           item_name: string
           last_distribution_date: string | null
@@ -215,10 +218,13 @@ export type Database = {
           category_id?: string | null
           cost_price?: number | null
           created_at?: string | null
+          deactivated_at?: string | null
+          deactivated_by?: string | null
           distributed_by?: string | null
           expiry_date?: string | null
           has_barcode?: boolean | null
           id?: string
+          is_active?: boolean
           item_code?: string | null
           item_name: string
           last_distribution_date?: string | null
@@ -241,10 +247,13 @@ export type Database = {
           category_id?: string | null
           cost_price?: number | null
           created_at?: string | null
+          deactivated_at?: string | null
+          deactivated_by?: string | null
           distributed_by?: string | null
           expiry_date?: string | null
           has_barcode?: boolean | null
           id?: string
+          is_active?: boolean
           item_code?: string | null
           item_name?: string
           last_distribution_date?: string | null
@@ -351,11 +360,14 @@ export type Database = {
           batch_number: string | null
           cost_price: number | null
           created_at: string | null
+          deactivated_at: string | null
+          deactivated_by: string | null
           distributed_by: string | null
           distribution_date: string | null
           id: string
           imei: string
           inventory_id: string | null
+          is_active: boolean
           master_product_id: string | null
           model: string | null
           purchase_date: string | null
@@ -373,11 +385,14 @@ export type Database = {
           batch_number?: string | null
           cost_price?: number | null
           created_at?: string | null
+          deactivated_at?: string | null
+          deactivated_by?: string | null
           distributed_by?: string | null
           distribution_date?: string | null
           id?: string
           imei: string
           inventory_id?: string | null
+          is_active?: boolean
           master_product_id?: string | null
           model?: string | null
           purchase_date?: string | null
@@ -395,11 +410,14 @@ export type Database = {
           batch_number?: string | null
           cost_price?: number | null
           created_at?: string | null
+          deactivated_at?: string | null
+          deactivated_by?: string | null
           distributed_by?: string | null
           distribution_date?: string | null
           id?: string
           imei?: string
           inventory_id?: string | null
+          is_active?: boolean
           master_product_id?: string | null
           model?: string | null
           purchase_date?: string | null
@@ -481,9 +499,12 @@ export type Database = {
           cost_price: number | null
           created_at: string | null
           created_by: string | null
+          deleted_at: string | null
+          deleted_by: string | null
           denomination: number | null
           description: string | null
           id: string
+          is_deleted: boolean
           name: string
           network_provider: string | null
           product_type: Database["public"]["Enums"]["product_type"] | null
@@ -499,9 +520,12 @@ export type Database = {
           cost_price?: number | null
           created_at?: string | null
           created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
           denomination?: number | null
           description?: string | null
           id?: string
+          is_deleted?: boolean
           name: string
           network_provider?: string | null
           product_type?: Database["public"]["Enums"]["product_type"] | null
@@ -517,9 +541,12 @@ export type Database = {
           cost_price?: number | null
           created_at?: string | null
           created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
           denomination?: number | null
           description?: string | null
           id?: string
+          is_deleted?: boolean
           name?: string
           network_provider?: string | null
           product_type?: Database["public"]["Enums"]["product_type"] | null
@@ -857,12 +884,15 @@ export type Database = {
           batch_number: string | null
           cost_price: number | null
           created_at: string | null
+          deactivated_at: string | null
+          deactivated_by: string | null
           distributed_by: string | null
           distribution_date: string | null
           expiry_date: string | null
           iccid: string | null
           id: string
           inventory_id: string | null
+          is_active: boolean
           item_name: string | null
           master_product_id: string | null
           registered_at: string | null
@@ -884,12 +914,15 @@ export type Database = {
           batch_number?: string | null
           cost_price?: number | null
           created_at?: string | null
+          deactivated_at?: string | null
+          deactivated_by?: string | null
           distributed_by?: string | null
           distribution_date?: string | null
           expiry_date?: string | null
           iccid?: string | null
           id?: string
           inventory_id?: string | null
+          is_active?: boolean
           item_name?: string | null
           master_product_id?: string | null
           registered_at?: string | null
@@ -911,12 +944,15 @@ export type Database = {
           batch_number?: string | null
           cost_price?: number | null
           created_at?: string | null
+          deactivated_at?: string | null
+          deactivated_by?: string | null
           distributed_by?: string | null
           distribution_date?: string | null
           expiry_date?: string | null
           iccid?: string | null
           id?: string
           inventory_id?: string | null
+          is_active?: boolean
           item_name?: string | null
           master_product_id?: string | null
           registered_at?: string | null

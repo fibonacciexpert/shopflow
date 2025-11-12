@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { handleDatabaseError } from "@/lib/errorHandler";
 
 interface Product {
   id: string;
@@ -176,27 +177,27 @@ const Products = () => {
 
   const handleDelete = async (product: Product) => {
     const confirmed = window.confirm(
-      `Are you sure you want to archive "${product.name}"? This will remove it from product lists but preserve historical data.`
+      `Are you sure you want to remove "${product.name}" from the product catalog? This will hide it from lists but preserve historical data.`
     );
     
     if (!confirmed) return;
 
-    // Soft delete: Set status to 'deleted' instead of actual deletion
+    // Soft delete: Set is_deleted flag to true
     const { error } = await supabase
       .from("product_master_catalog")
-      .update({ status: 'deleted' })
+      .update({ 
+        is_deleted: true,
+        deleted_by: (await supabase.auth.getUser()).data.user?.id,
+        deleted_at: new Date().toISOString()
+      })
       .eq("id", product.id);
 
     if (error) {
-      toast({ 
-        title: "Error", 
-        description: "Unable to archive this product. Please try again.", 
-        variant: "destructive" 
-      });
+      toast(handleDatabaseError(error));
     } else {
       toast({ 
         title: "Success", 
-        description: "Product archived successfully. It will no longer appear in product lists." 
+        description: "Product removed successfully." 
       });
       fetchProducts();
     }

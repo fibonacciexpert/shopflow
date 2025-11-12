@@ -16,6 +16,7 @@ import { ActionsMenu } from "@/components/inventory/ActionsMenu";
 import { StatCard } from "@/components/inventory/StatCard";
 import { InventoryFilters } from "@/components/inventory/InventoryFilters";
 import { formatCurrency } from "@/lib/utils";
+import { translateDatabaseError } from "@/lib/errorHandler";
 
 interface SimCard {
   id: string;
@@ -89,7 +90,7 @@ const SimInventoryContent = () => {
       .order("name");
     if (productsData) setMasterProducts(productsData);
 
-    let query = supabase.from("sim_cards").select(`*, shops(name, currency_code), product_master_catalog(name, cost_price, selling_price, category_id)`).neq("status", "deleted");
+    let query = supabase.from("sim_cards").select(`*, shops(name, currency_code), product_master_catalog(name, cost_price, selling_price, category_id)`).eq("is_active", true);
     
     if (userShopId && (userRole === "shop_manager" || userRole === "agent")) {
       query = query.eq("shop_id", userShopId);
@@ -167,8 +168,15 @@ const SimInventoryContent = () => {
       return;
     }
 
-    // Soft delete: Set status to 'deleted'
-    const { error } = await supabase.from("sim_cards").update({ status: 'deleted' }).eq("id", sim.id);
+    // Soft delete: Set is_active flag to false
+    const { error } = await supabase
+      .from("sim_cards")
+      .update({ 
+        is_active: false,
+        deactivated_by: (await supabase.auth.getUser()).data.user?.id,
+        deactivated_at: new Date().toISOString()
+      })
+      .eq("id", sim.id);
 
     if (error) {
       toast.error("Unable to remove this SIM card. Please try again.");

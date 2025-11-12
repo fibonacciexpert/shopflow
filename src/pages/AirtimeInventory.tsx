@@ -18,6 +18,7 @@ import { ActionsMenu } from "@/components/inventory/ActionsMenu";
 import { StockIndicator } from "@/components/inventory/StockIndicator";
 import { InventoryFilters } from "@/components/inventory/InventoryFilters";
 import { StatCard } from "@/components/inventory/StatCard";
+import { handleDatabaseError } from "@/lib/errorHandler";
 
 interface Shop {
   id: string;
@@ -99,7 +100,7 @@ const AirtimeInventoryContent = () => {
   const fetchInventory = async () => {
     try {
       setLoading(true);
-      let query = supabase.from("inventory").select(`*, product_master_catalog(network_provider, denomination, cost_price, selling_price, category_id)`).eq("product_type", "airtime").neq("status", "deleted");
+      let query = supabase.from("inventory").select(`*, product_master_catalog(network_provider, denomination, cost_price, selling_price, category_id)`).eq("product_type", "airtime").eq("is_active", true);
 
       if (userRole === 'shop_manager' || userRole === 'agent') {
         if (userShopId) query = query.eq("shop_id", userShopId);
@@ -152,10 +153,17 @@ const AirtimeInventoryContent = () => {
     const confirmed = window.confirm(`Are you sure you want to remove "${item.item_name}" from inventory? This will hide it from lists but preserve historical data.`);
     if (!confirmed) return;
     
-    // Soft delete: Set status to 'deleted' instead of actual deletion
-    const { error } = await supabase.from("inventory").update({ status: 'deleted' }).eq("id", item.id);
+    // Soft delete: Set is_active flag to false
+    const { error } = await supabase
+      .from("inventory")
+      .update({ 
+        is_active: false,
+        deactivated_by: (await supabase.auth.getUser()).data.user?.id,
+        deactivated_at: new Date().toISOString()
+      })
+      .eq("id", item.id);
     if (error) {
-      toast({ title: "Error removing item", description: "Unable to remove this item. Please try again.", variant: "destructive" });
+      toast(handleDatabaseError(error));
     } else {
       toast({ title: "Item removed from inventory" });
       fetchInventory();
