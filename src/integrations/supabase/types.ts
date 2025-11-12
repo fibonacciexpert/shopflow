@@ -202,6 +202,7 @@ export type Database = {
           requires_serial_tracking: boolean | null
           selling_price: number | null
           shop_id: string
+          status: string | null
           stock_quantity: number
           unit: string | null
           unit_price: number
@@ -227,6 +228,7 @@ export type Database = {
           requires_serial_tracking?: boolean | null
           selling_price?: number | null
           shop_id: string
+          status?: string | null
           stock_quantity?: number
           unit?: string | null
           unit_price: number
@@ -252,6 +254,7 @@ export type Database = {
           requires_serial_tracking?: boolean | null
           selling_price?: number | null
           shop_id?: string
+          status?: string | null
           stock_quantity?: number
           unit?: string | null
           unit_price?: number

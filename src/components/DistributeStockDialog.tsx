@@ -82,6 +82,13 @@ export const DistributeStockDialog = ({
       if (distError) throw distError;
 
       if (productType === "accessory" || productType === "airtime") {
+        // Fetch pricing from master catalog
+        const { data: masterProduct } = await supabase
+          .from("product_master_catalog")
+          .select("cost_price, selling_price")
+          .eq("id", selectedProduct)
+          .maybeSingle();
+
         // Quantity-based distribution for accessories
         const { data: existing } = await supabase
           .from("inventory")
@@ -97,6 +104,8 @@ export const DistributeStockDialog = ({
             .update({
               stock_quantity: existing.stock_quantity + quantity,
               unit_price: unitPrice,
+              selling_price: masterProduct?.selling_price || unitPrice,
+              cost_price: masterProduct?.cost_price || 0,
               distributed_by: userId,
               last_distribution_date: new Date().toISOString(),
             })
@@ -109,6 +118,8 @@ export const DistributeStockDialog = ({
             item_name: product?.name || "",
             stock_quantity: quantity,
             unit_price: unitPrice,
+            selling_price: masterProduct?.selling_price || unitPrice,
+            cost_price: masterProduct?.cost_price || 0,
             product_type: productType,
             distributed_by: userId,
             last_distribution_date: new Date().toISOString(),
@@ -125,6 +136,13 @@ export const DistributeStockDialog = ({
 
         toast({ title: `Distributed ${quantity} units successfully` });
       } else {
+        // Fetch pricing from master catalog for phones/SIMs
+        const { data: masterProduct } = await supabase
+          .from("product_master_catalog")
+          .select("cost_price, selling_price")
+          .eq("id", selectedProduct)
+          .maybeSingle();
+
         // Unit-based distribution for phones/SIMs
         const serials = serialNumbers
           .split("\n")
@@ -146,6 +164,8 @@ export const DistributeStockDialog = ({
           status: "in_stock",
           distributed_by: userId,
           distribution_date: new Date().toISOString(),
+          cost_price: masterProduct?.cost_price || 0,
+          selling_price: masterProduct?.selling_price || 0,
           ...(productType === "phone" && { 
             model: product?.name,
             serial_number: null,

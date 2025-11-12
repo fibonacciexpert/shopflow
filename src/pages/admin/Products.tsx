@@ -68,6 +68,7 @@ const Products = () => {
         *,
         product_categories(name)
       `)
+      .neq("status", "deleted")
       .order("created_at", { ascending: false });
 
     if (data) {
@@ -175,68 +176,28 @@ const Products = () => {
 
   const handleDelete = async (product: Product) => {
     const confirmed = window.confirm(
-      `Are you sure you want to permanently delete "${product.name}"? This action cannot be undone.`
+      `Are you sure you want to archive "${product.name}"? This will remove it from product lists but preserve historical data.`
     );
     
     if (!confirmed) return;
 
-    // Check if product is used in inventory
-    const { data: inventoryCheck } = await supabase
-      .from("inventory")
-      .select("id")
-      .eq("master_product_id", product.id)
-      .limit(1);
-
-    if (inventoryCheck && inventoryCheck.length > 0) {
-      toast({
-        title: "Cannot delete",
-        description: "This product is being used in inventory and cannot be deleted.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    // Check if product is used in phones
-    const { data: phonesCheck } = await supabase
-      .from("phones")
-      .select("id")
-      .eq("master_product_id", product.id)
-      .limit(1);
-
-    if (phonesCheck && phonesCheck.length > 0) {
-      toast({
-        title: "Cannot delete",
-        description: "This product is being used in phones inventory and cannot be deleted.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    // Check if product is used in SIM cards
-    const { data: simsCheck } = await supabase
-      .from("sim_cards")
-      .select("id")
-      .eq("master_product_id", product.id)
-      .limit(1);
-
-    if (simsCheck && simsCheck.length > 0) {
-      toast({
-        title: "Cannot delete",
-        description: "This product is being used in SIM cards inventory and cannot be deleted.",
-        variant: "destructive",
-      });
-      return;
-    }
-
+    // Soft delete: Set status to 'deleted' instead of actual deletion
     const { error } = await supabase
       .from("product_master_catalog")
-      .delete()
+      .update({ status: 'deleted' })
       .eq("id", product.id);
 
     if (error) {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
+      toast({ 
+        title: "Error", 
+        description: "Unable to archive this product. Please try again.", 
+        variant: "destructive" 
+      });
     } else {
-      toast({ title: "Success", description: "Product deleted successfully" });
+      toast({ 
+        title: "Success", 
+        description: "Product archived successfully. It will no longer appear in product lists." 
+      });
       fetchProducts();
     }
   };

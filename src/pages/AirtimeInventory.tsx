@@ -99,7 +99,7 @@ const AirtimeInventoryContent = () => {
   const fetchInventory = async () => {
     try {
       setLoading(true);
-      let query = supabase.from("inventory").select(`*, product_master_catalog(network_provider, denomination, cost_price, selling_price, category_id)`).eq("product_type", "airtime");
+      let query = supabase.from("inventory").select(`*, product_master_catalog(network_provider, denomination, cost_price, selling_price, category_id)`).eq("product_type", "airtime").neq("status", "deleted");
 
       if (userRole === 'shop_manager' || userRole === 'agent') {
         if (userShopId) query = query.eq("shop_id", userShopId);
@@ -149,18 +149,15 @@ const AirtimeInventoryContent = () => {
       toast({ title: "Access denied", variant: "destructive" });
       return;
     }
-    const confirmed = window.confirm(`Are you sure you want to permanently delete "${item.item_name}"? This action cannot be undone.`);
+    const confirmed = window.confirm(`Are you sure you want to remove "${item.item_name}" from inventory? This will hide it from lists but preserve historical data.`);
     if (!confirmed) return;
-    const { data: hasSales } = await supabase.from("sales_items").select("id").eq("inventory_id", item.id).limit(1);
-    if (hasSales && hasSales.length > 0) {
-      toast({ title: "Cannot delete", description: "This item has sales history and cannot be deleted.", variant: "destructive" });
-      return;
-    }
-    const { error } = await supabase.from("inventory").delete().eq("id", item.id);
+    
+    // Soft delete: Set status to 'deleted' instead of actual deletion
+    const { error } = await supabase.from("inventory").update({ status: 'deleted' }).eq("id", item.id);
     if (error) {
-      toast({ title: "Error deleting item", description: error.message, variant: "destructive" });
+      toast({ title: "Error removing item", description: "Unable to remove this item. Please try again.", variant: "destructive" });
     } else {
-      toast({ title: "Item deleted successfully" });
+      toast({ title: "Item removed from inventory" });
       fetchInventory();
     }
   };

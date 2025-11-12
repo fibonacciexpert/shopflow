@@ -94,7 +94,7 @@ const PhoneInventoryContent = () => {
       .order("name");
     if (productsData) setMasterProducts(productsData);
 
-    let query = supabase.from("phones").select(`*, shops(name, currency_code), product_master_catalog(name, cost_price, selling_price, category_id)`);
+    let query = supabase.from("phones").select(`*, shops(name, currency_code), product_master_catalog(name, cost_price, selling_price, category_id)`).neq("status", "deleted");
     
     if (userShopId && (userRole === "shop_manager" || userRole === "agent")) {
       query = query.eq("shop_id", userShopId);
@@ -164,22 +164,23 @@ const PhoneInventoryContent = () => {
     }
 
     const confirmed = window.confirm(
-      `Are you sure you want to permanently delete phone "${phone.product_master_catalog?.name || phone.model}" (IMEI: ${phone.imei})? This action cannot be undone.`
+      `Are you sure you want to remove phone "${phone.product_master_catalog?.name || phone.model}" (IMEI: ${phone.imei}) from inventory? This will hide it from lists but preserve historical data.`
     );
 
     if (!confirmed) return;
 
     if (phone.sold_in_sale_id) {
-      toast.error("Cannot delete - this phone has been sold");
+      toast.error("Cannot remove - this phone has been sold");
       return;
     }
 
-    const { error } = await supabase.from("phones").delete().eq("id", phone.id);
+    // Soft delete: Set status to 'deleted'
+    const { error } = await supabase.from("phones").update({ status: 'deleted' }).eq("id", phone.id);
 
     if (error) {
-      toast.error("Error deleting phone: " + error.message);
+      toast.error("Unable to remove this phone. Please try again.");
     } else {
-      toast.success("Phone deleted successfully");
+      toast.success("Phone removed from inventory");
       fetchData();
     }
   };

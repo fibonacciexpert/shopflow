@@ -89,7 +89,7 @@ const SimInventoryContent = () => {
       .order("name");
     if (productsData) setMasterProducts(productsData);
 
-    let query = supabase.from("sim_cards").select(`*, shops(name, currency_code), product_master_catalog(name, cost_price, selling_price, category_id)`);
+    let query = supabase.from("sim_cards").select(`*, shops(name, currency_code), product_master_catalog(name, cost_price, selling_price, category_id)`).neq("status", "deleted");
     
     if (userShopId && (userRole === "shop_manager" || userRole === "agent")) {
       query = query.eq("shop_id", userShopId);
@@ -157,22 +157,23 @@ const SimInventoryContent = () => {
     }
 
     const confirmed = window.confirm(
-      `Are you sure you want to permanently delete SIM card "${sim.product_master_catalog?.name || sim.item_name}" (Barcode: ${sim.barcode})? This action cannot be undone.`
+      `Are you sure you want to remove SIM card "${sim.product_master_catalog?.name || sim.item_name}" (Barcode: ${sim.barcode}) from inventory? This will hide it from lists but preserve historical data.`
     );
 
     if (!confirmed) return;
 
     if (sim.sold_in_sale_id) {
-      toast.error("Cannot delete - this SIM card has been sold");
+      toast.error("Cannot remove - this SIM card has been sold");
       return;
     }
 
-    const { error } = await supabase.from("sim_cards").delete().eq("id", sim.id);
+    // Soft delete: Set status to 'deleted'
+    const { error } = await supabase.from("sim_cards").update({ status: 'deleted' }).eq("id", sim.id);
 
     if (error) {
-      toast.error("Error deleting SIM card: " + error.message);
+      toast.error("Unable to remove this SIM card. Please try again.");
     } else {
-      toast.success("SIM card deleted successfully");
+      toast.success("SIM card removed from inventory");
       fetchData();
     }
   };
