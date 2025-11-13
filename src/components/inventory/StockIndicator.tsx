@@ -16,8 +16,8 @@ export const StockIndicator = ({
 }: StockIndicatorProps) => {
   const getStatus = () => {
     if (current === 0) return { label: "Out of Stock", variant: "destructive" as const };
-    if (current <= reorderLevel * 0.5) return { label: "Critical", variant: "destructive" as const };
-    if (current <= reorderLevel) return { label: "Low Stock", variant: "secondary" as const };
+    if (current <= 2) return { label: "Critical", variant: "destructive" as const };
+    if (current <= 5) return { label: "Low Stock", variant: "secondary" as const };
     return { label: "In Stock", variant: "default" as const };
   };
 

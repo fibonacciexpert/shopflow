@@ -81,7 +81,7 @@ export function ReportsFilters({
             </SelectContent>
           </Select>
         )}
-        <Select defaultValue="today" onValueChange={handleDateRangeChange}>
+        <Select defaultValue="7days" onValueChange={handleDateRangeChange}>
           <SelectTrigger className="w-[140px]">
             <SelectValue />
           </SelectTrigger>

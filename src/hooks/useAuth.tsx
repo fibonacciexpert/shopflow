@@ -77,11 +77,18 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       // Get user shop_id and agent_mode
       const { data: profileData } = await supabase
         .from("profiles")
-        .select("shop_id, agent_mode")
+        .select("shop_id, agent_mode, status")
         .eq("id", userId)
         .maybeSingle();
 
       if (profileData) {
+        // Check if user is inactive
+        if (profileData.status === "inactive") {
+          await supabase.auth.signOut();
+          navigate("/auth");
+          return;
+        }
+        
         setUserShopId(profileData.shop_id);
         setAgentMode(profileData.agent_mode || 'shop');
       }

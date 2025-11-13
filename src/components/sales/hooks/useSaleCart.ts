@@ -1,5 +1,6 @@
 import { useState, useCallback } from "react";
 import { InventoryItem, SimCard } from "./useSaleData";
+import { useToast } from "@/hooks/use-toast";
 
 export type SaleItem = {
   uid: string;
@@ -16,15 +17,31 @@ export type SaleItem = {
   imei?: string;
   barcode?: string;
   costPrice?: number;
+  stock_quantity?: number;
 };
 
 export const useSaleCart = () => {
+  const { toast } = useToast();
   const [items, setItems] = useState<SaleItem[]>([]);
   const [paymentMethod, setPaymentMethod] = useState<string>("cash");
   const [notes, setNotes] = useState<string>("");
 
   // Add inventory item (accessory/airtime) to cart
   const addInventoryItem = useCallback((item: InventoryItem) => {
+    // Check existing quantity in cart
+    const existingItem = items.find(i => i.inventoryId === item.id);
+    const currentCartQty = existingItem ? existingItem.quantity : 0;
+    
+    // Validate against available stock
+    if (currentCartQty + 1 > item.stock_quantity) {
+      toast({
+        title: "Insufficient Stock",
+        description: `Only ${item.stock_quantity} available for "${item.item_name}"`,
+        variant: "destructive"
+      });
+      return;
+    }
+
     const price = item.has_promotion && item.promotional_price 
       ? item.promotional_price 
       : item.unit_price;
@@ -40,11 +57,21 @@ export const useSaleCart = () => {
       wasPromotional: item.has_promotion || false,
       subtotal: price,
       barcode: item.barcode || undefined,
+      stock_quantity: item.stock_quantity,
     };
 
     setItems(prev => {
       const existing = prev.find(i => i.inventoryId === item.id);
       if (existing) {
+        // Check if we can increment
+        if (existing.quantity + 1 > item.stock_quantity) {
+          toast({
+            title: "Insufficient Stock",
+            description: `Only ${item.stock_quantity} available`,
+            variant: "destructive"
+          });
+          return prev;
+        }
         return prev.map(i => 
           i.inventoryId === item.id 
             ? { ...i, quantity: i.quantity + 1, subtotal: (i.quantity + 1) * i.price }
@@ -53,7 +80,7 @@ export const useSaleCart = () => {
       }
       return [...prev, newItem];
     });
-  }, []);
+  }, [items, toast]);
 
   // Add phone to cart
   const addPhone = useCallback((phone: any, price: number) => {
@@ -92,13 +119,23 @@ export const useSaleCart = () => {
     if (newQuantity <= 0) {
       setItems(prev => prev.filter(item => item.uid !== uid));
     } else {
-      setItems(prev => prev.map(item => 
-        item.uid === uid 
-          ? { ...item, quantity: newQuantity, subtotal: newQuantity * item.price }
-          : item
-      ));
+      setItems(prev => prev.map(item => {
+        if (item.uid === uid) {
+          // Validate against stock if available
+          if (item.stock_quantity && newQuantity > item.stock_quantity) {
+            toast({
+              title: "Insufficient Stock",
+              description: `Only ${item.stock_quantity} available`,
+              variant: "destructive"
+            });
+            return item;
+          }
+          return { ...item, quantity: newQuantity, subtotal: newQuantity * item.price };
+        }
+        return item;
+      }));
     }
-  }, []);
+  }, [toast]);
 
   // Remove item from cart
   const removeItem = useCallback((uid: string) => {

@@ -113,6 +113,7 @@ export const SaleCart = ({
                           variant="outline"
                           size="icon"
                           className="h-8 w-8"
+                          disabled={(item as any).stock_quantity ? item.quantity >= (item as any).stock_quantity : false}
                           onClick={() => onUpdateQuantity(item.uid, item.quantity + 1)}
                         >
                           <Plus className="h-4 w-4" />
@@ -121,6 +122,12 @@ export const SaleCart = ({
                           {formatCurrency(item.subtotal, currency)}
                         </span>
                       </div>
+                    )}
+                    {/* Show stock availability */}
+                    {item.itemType !== "phone" && item.itemType !== "sim" && (item as any).stock_quantity && (
+                      <p className="text-xs text-muted-foreground mt-1">
+                        {(item as any).stock_quantity} available in stock
+                      </p>
                     )}
                   </Card>
                 ))}

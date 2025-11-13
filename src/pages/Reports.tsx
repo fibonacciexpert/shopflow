@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
-import { format } from "date-fns";
+import { format, subDays } from "date-fns";
 import { useNavigate } from "react-router-dom";
 import { ReportsFilters } from "@/components/reports/ReportsFilters";
 import { ReportCards } from "@/components/reports/ReportCards";
@@ -29,7 +29,7 @@ interface ReportData {
 const Reports = () => {
   const { userRole, userShopId } = useAuth();
   const navigate = useNavigate();
-  const [dateFrom, setDateFrom] = useState<Date>(new Date());
+  const [dateFrom, setDateFrom] = useState<Date>(subDays(new Date(), 7));
   const [dateTo, setDateTo] = useState<Date>(new Date());
   const [shops, setShops] = useState<Shop[]>([]);
   const [selectedShop, setSelectedShop] = useState<string>("all");

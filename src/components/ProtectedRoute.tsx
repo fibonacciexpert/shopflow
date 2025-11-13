@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/integrations/supabase/client";
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -18,6 +19,29 @@ export const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) 
     
     if (!loading && user && allowedRoles && userRole && !allowedRoles.includes(userRole)) {
       navigate("/dashboard");
+    }
+    
+    // Check user status periodically
+    const checkUserStatus = async () => {
+      if (!user) return;
+      
+      const { data } = await supabase
+        .from("profiles")
+        .select("status")
+        .eq("id", user.id)
+        .single();
+      
+      if (data?.status === "inactive") {
+        await supabase.auth.signOut();
+        navigate("/auth");
+      }
+    };
+    
+    if (user) {
+      checkUserStatus();
+      // Check status every 30 seconds
+      const interval = setInterval(checkUserStatus, 30000);
+      return () => clearInterval(interval);
     }
   }, [user, loading, navigate, allowedRoles, userRole]);
 

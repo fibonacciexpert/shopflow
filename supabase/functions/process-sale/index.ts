@@ -110,6 +110,7 @@ serve(async (req) => {
             product_master_catalog(cost_price, selling_price)
           `)
           .eq('id', item.inventory_id)
+          .eq('is_active', true)
           .single();
 
         if (invError || !inventory) {
@@ -198,6 +199,7 @@ serve(async (req) => {
           `)
           .eq('id', item.phone_id)
           .eq('status', 'in_stock')
+          .eq('is_active', true)
           .single();
 
         if (phoneError || !phone) {
@@ -278,6 +280,7 @@ serve(async (req) => {
             product_master_catalog(cost_price, selling_price)
           `)
           .eq('id', item.sim_card_id)
+          .eq('is_active', true)
           .single();
 
         if (simError || !sim) {

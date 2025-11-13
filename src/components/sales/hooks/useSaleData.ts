@@ -107,8 +107,10 @@ export const useSaleData = (
     try {
       let query = supabase
         .from("inventory")
-        .select("id, item_name, unit_price, stock_quantity, barcode, category_id, product_type, master_product_id")
+        .select("id, item_name, unit_price, stock_quantity, barcode, category_id, product_type, master_product_id, product_master_catalog!inner(is_deleted)")
         .eq("shop_id", selectedShopId)
+        .eq("is_active", true)
+        .eq("product_master_catalog.is_deleted", false)
         .gt("stock_quantity", 0);
 
       // Field agents: only show allocated airtime
@@ -171,9 +173,11 @@ export const useSaleData = (
       // Get all in-stock SIMs for the shop
       const { data, error } = await supabase
         .from("sim_cards")
-        .select("*, product_master_catalog(name, network_provider, category_id, selling_price, cost_price)")
+        .select("*, product_master_catalog!inner(name, network_provider, category_id, selling_price, cost_price, is_deleted)")
         .eq("shop_id", selectedShopId)
         .eq("status", "in_stock")
+        .eq("is_active", true)
+        .eq("product_master_catalog.is_deleted", false)
         .order("created_at", { ascending: false });
 
       if (error) throw error;
@@ -242,9 +246,11 @@ export const useSaleData = (
     try {
       const { data, error } = await supabase
         .from("phones")
-        .select("*, product_master_catalog(name, suggested_price, category_id, selling_price, cost_price)")
+        .select("*, product_master_catalog!inner(name, suggested_price, category_id, selling_price, cost_price, is_deleted)")
         .eq("shop_id", selectedShopId)
         .eq("status", "in_stock")
+        .eq("is_active", true)
+        .eq("product_master_catalog.is_deleted", false)
         .order("created_at", { ascending: false });
 
       if (error) throw error;

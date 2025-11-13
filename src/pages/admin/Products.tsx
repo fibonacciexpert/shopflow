@@ -69,7 +69,7 @@ const Products = () => {
         *,
         product_categories(name)
       `)
-      .neq("status", "deleted")
+      .eq("is_deleted", false)
       .order("created_at", { ascending: false });
 
     if (data) {
@@ -157,23 +157,6 @@ const Products = () => {
     }
   };
 
-  const handleToggleStatus = async (product: Product) => {
-    const newStatus = product.status === "active" ? "inactive" : "active";
-    const { error } = await supabase
-      .from("product_master_catalog")
-      .update({ status: newStatus })
-      .eq("id", product.id);
-
-    if (error) {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    } else {
-      toast({
-        title: "Success",
-        description: `Product ${newStatus === "active" ? "activated" : "deactivated"} successfully`,
-      });
-      fetchProducts();
-    }
-  };
 
   const handleDelete = async (product: Product) => {
     const confirmed = window.confirm(
@@ -477,12 +460,11 @@ const Products = () => {
                       <ActionsMenu
                         onEdit={() => openEditDialog(product)}
                         onDelete={() => handleDelete(product)}
-                        onToggleStatus={() => handleToggleStatus(product)}
                         status={product.status}
                         permissions={{
                           canEdit: true,
                           canDelete: true,
-                          canChangeStatus: true,
+                          canChangeStatus: false,
                         }}
                       />
                     </TableCell>
