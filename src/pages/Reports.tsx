@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
-import { format, subDays } from "date-fns";
+import { format, subDays, endOfDay } from "date-fns";
 import { useNavigate } from "react-router-dom";
 import { ReportsFilters } from "@/components/reports/ReportsFilters";
 import { ReportCards } from "@/components/reports/ReportCards";
@@ -161,7 +161,7 @@ const Reports = () => {
       .from("sales")
       .select("*, sales_items(quantity, item_name, subtotal), shops!inner(is_test_shop)")
       .gte("created_at", dateFrom.toISOString())
-      .lte("created_at", dateTo.toISOString())
+      .lte("created_at", endOfDay(dateTo).toISOString())
       .eq("status", "completed");
 
     if (shopFilter === "agent") {
